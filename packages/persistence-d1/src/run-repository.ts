@@ -3,9 +3,9 @@ import type { WorkspaceActor } from "@flowops/core/workflows";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { nowMs } from "./clock";
+import { hasActiveRunCapacity } from "./run-capacity";
 import { workflows, workflowVersions } from "./schema";
 import {
-  activeStatus,
   outbox,
   runEvents,
   runs,
@@ -28,12 +28,10 @@ const utcDayEnd = sql`unixepoch('now', 'start of day', '+1 day') * 1000`;
 function hasRunCapacity(workspaceId: string) {
   const workspace = eq(runs.workspaceId, workspaceId);
   const admittedToday = sql`${runs.acceptedAt} >= ${utcDayStart} and ${runs.acceptedAt} < ${utcDayEnd}`;
-  const active = activeStatus(runs.status);
   return sql`
     (select count(*) from ${runs} where ${admittedToday} and ${workspace}) < ${runAdmissionPolicy.maxDailyPerWorkspace}
     and (select count(*) from ${runs} where ${admittedToday}) < ${runAdmissionPolicy.maxDailyAcrossDemo}
-    and (select count(*) from ${runs} where ${active} and ${workspace}) < ${runAdmissionPolicy.maxActivePerWorkspace}
-    and (select count(*) from ${runs} where ${active}) < ${runAdmissionPolicy.maxActiveAcrossDemo}
+    and ${hasActiveRunCapacity(workspaceId)}
   `;
 }
 

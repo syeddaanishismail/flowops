@@ -37,7 +37,8 @@ export type StepEffect =
       output: JsonValue;
       next: { stepId: string; nodeId: string; nodeType: string } | null;
     }
-  | { kind: "failed"; code: "invalid_node" | "output_too_large" };
+  | { kind: "failed"; code: "invalid_node" | "output_too_large" }
+  | { kind: "retryable_failure"; code: "node_transient_failure" };
 
 export interface StepRepository {
   claimStep(

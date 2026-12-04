@@ -1,8 +1,12 @@
 import { env } from "cloudflare:workers";
 import { createDispatcher } from "@flowops/core/dispatch";
+import { createStepExecutor } from "@flowops/core/execution";
+import { createExecutionRecovery } from "@flowops/core/recovery";
 import { createWorkflowService } from "@flowops/core/workflows";
 import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
+import { createD1RecoveryRepository } from "@flowops/persistence-d1/recovery";
 import { createD1RunQueries } from "@flowops/persistence-d1/run-queries";
+import { createD1StepRepository } from "@flowops/persistence-d1/steps";
 import { createD1WorkflowRepository } from "@flowops/persistence-d1/workflows";
 import { expect, it } from "vitest";
 import { applyApplicationMigrations } from "./migrations";
@@ -40,6 +44,7 @@ it("runs two steps through the local queue and reads the pinned result and timel
   const dispatcher = createDispatcher(createD1OutboxRepository(env.DB), (job) =>
     env.STEP_QUEUE.send(job),
   );
+  await createExecutionRecovery(createD1RecoveryRepository(env.DB)).sweep();
   expect(await dispatcher.dispatchDue()).toEqual({ unconfirmed: 0 });
 
   await expect
@@ -108,5 +113,62 @@ it("runs two steps through the local queue and reads the pinned result and timel
     reads.listEvents(wrongActor, { runId: run.id }),
   ).resolves.toMatchObject({
     nextCursor: 5,
+  });
+}, 10_000);
+
+it("recovers through the real dead-letter handler and ignores redelivery after a committed step", async () => {
+  await applyApplicationMigrations(env.DB);
+  const bindings = env as typeof env & { DEAD_LETTER_QUEUE: Queue };
+  const { actor, run } = await queuedWorkflow(env.DB);
+  const outbox = createD1OutboxRepository(env.DB);
+  const reads = createD1RunQueries(env.DB);
+  const steps = createD1StepRepository(env.DB);
+  const dispatcher = createDispatcher(outbox, (job) =>
+    env.STEP_QUEUE.send(job),
+  );
+
+  const [sent] = await outbox.leaseDue();
+  await outbox.markPublished(sent);
+  await bindings.DEAD_LETTER_QUEUE.send(sent.job);
+  await expect
+    .poll(() => reads.listEvents(actor, { runId: run.id, after: 1 }), {
+      timeout: 5_000,
+    })
+    .toMatchObject({
+      events: [
+        {
+          kind: "step_recovered",
+          detail: { generation: 2, reason: "delivery_lost" },
+        },
+      ],
+    });
+
+  // Advance the persisted due time and lose the acknowledgement after the step commits.
+  await env.DB.prepare("UPDATE step_runs SET ready_at_ms = 0 WHERE id = ?")
+    .bind(sent.job.stepId)
+    .run();
+  const redelivery = { ...sent.job, generation: 2 };
+  const executor = createStepExecutor(steps);
+  expect(await executor.executeStep(redelivery)).toBe("committed");
+  await bindings.DEAD_LETTER_QUEUE.send(sent.job);
+  await env.STEP_QUEUE.send(redelivery);
+  await dispatcher.dispatchDue();
+
+  await expect
+    .poll(() => reads.getRun(actor, run.id), { timeout: 5_000 })
+    .toMatchObject({
+      status: "succeeded",
+      steps: [{ output: { total: 42 } }, { output: { total: 42 } }],
+    });
+  expect(await reads.listEvents(actor, { runId: run.id })).toMatchObject({
+    events: [
+      { seq: 1, kind: "run_accepted" },
+      { seq: 2, kind: "step_recovered" },
+      { seq: 3, kind: "step_claimed" },
+      { seq: 4, kind: "step_succeeded" },
+      { seq: 5, kind: "step_claimed" },
+      { seq: 6, kind: "step_succeeded" },
+    ],
+    nextCursor: 6,
   });
 }, 10_000);

@@ -13,6 +13,10 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         d1Databases,
+        queueProducers: {
+          STEP_QUEUE: "flowops-steps",
+          DEAD_LETTER_QUEUE: "flowops-steps-dead-letter",
+        },
         workers: [
           {
             name: "flowops-execution",
@@ -24,7 +28,15 @@ export default defineConfig({
             d1Databases,
             queueProducers: { STEP_QUEUE: "flowops-steps" },
             queueConsumers: {
-              "flowops-steps": { maxBatchSize: 1, maxBatchTimeout: 0 },
+              "flowops-steps": {
+                maxBatchSize: 1,
+                maxBatchTimeout: 0,
+                deadLetterQueue: "flowops-steps-dead-letter",
+              },
+              "flowops-steps-dead-letter": {
+                maxBatchSize: 1,
+                maxBatchTimeout: 0,
+              },
             },
           },
         ],

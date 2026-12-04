@@ -1,7 +1,9 @@
 import { createDispatcher } from "@flowops/core/dispatch";
 import { createStepExecutor, parseStepJob } from "@flowops/core/execution";
+import { createExecutionRecovery } from "@flowops/core/recovery";
 import { createD1StorageHealth } from "@flowops/persistence-d1";
 import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
+import { createD1RecoveryRepository } from "@flowops/persistence-d1/recovery";
 import { createD1StepRepository } from "@flowops/persistence-d1/steps";
 import { checkScheduledReadiness } from "./scheduled";
 
@@ -20,11 +22,25 @@ export default {
       controller.cron,
       createD1StorageHealth(env.DB),
     );
-    await dispatchPending(env);
+    try {
+      const { unconfirmed } = await createExecutionRecovery(
+        createD1RecoveryRepository(env.DB),
+      ).sweep();
+      if (unconfirmed)
+        console.warn("FlowOps recovery transitions unconfirmed", {
+          unconfirmed,
+        });
+    } finally {
+      await dispatchPending(env);
+    }
   },
 
   async queue(batch, env) {
     const executor = createStepExecutor(createD1StepRepository(env.DB));
+    const recovery = createExecutionRecovery(
+      createD1RecoveryRepository(env.DB),
+    );
+    const isDeadLetter = batch.queue === "flowops-steps-dead-letter";
     let committed = false;
     for (const message of batch.messages) {
       const job = parseStepJob(message.body);
@@ -34,6 +50,11 @@ export default {
         continue;
       }
       try {
+        if (isDeadLetter) {
+          await recovery.handleDeadLetter(job);
+          message.ack();
+          continue;
+        }
         const outcome = await executor.executeStep(job);
         if (outcome === "retry") {
           message.retry({ delaySeconds: 30 });

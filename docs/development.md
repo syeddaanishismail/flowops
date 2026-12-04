@@ -46,7 +46,15 @@ Run `pnpm build` and then `pnpm test:queue` to exercise the built Execution Work
 
 The test publishes a `constant` → `passthrough` workflow and verifies both steps produce the same output. Its timeline contains `run_accepted` followed by one `step_claimed` and one `step_succeeded` for each step. Queue messages carry the step ID and generation. Busy or uncertain deliveries are retried. An unconfirmed publication can reuse the generation after its dispatch lease expires. [Cloudflare queue acknowledgement and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/#explicit-acknowledgement-and-retries)
 
-Phase 2E will add execution recovery, retry backoff, and expiry transitions.
+### Execution recovery and expiry
+
+The scheduled handler closes overdue runs, recovers abandoned claims and unclaimed deliveries, then publishes due outbox entries. The same Worker consumes `flowops-steps-dead-letter`. It checks the generation and step state before recording broker exhaustion. Expired claims and obsolete deliveries cannot change the result or advance the workflow. [Cloudflare dead-letter queues](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/)
+
+Automatic retry persists a jittered delay and advances the dispatch generation. Each retry cycle permits three execution attempts, each generation permits five publish attempts, and a step permits three consecutive redispatches without a claim. Ambiguous queue sends retain their generation and wait at least through their dispatch lease. Automatic and manual retries require enough time for a new claim within the original run deadline.
+
+Owners and editors can use the recovery repository from the local harness to request one audited retry of a run that exhausted a retry budget. The operation ID lets a repeat return the committed result. The retry preserves completed steps and checks active-run capacity in the same transaction.
+
+Run `pnpm --filter @flowops/app exec vitest run worker/recovery.test.ts worker/outbox.test.ts` for the local D1 contract tests, or `pnpm check` for the full suite and simulated queue replay.
 
 ## Cloudflare setup
 

@@ -1,4 +1,5 @@
-import { executionPolicy, type OutboxRepository } from "@flowops/core/dispatch";
+import type { LeasedDispatch, OutboxRepository } from "@flowops/core/dispatch";
+import { executionPolicy } from "@flowops/core/execution-policy";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { nowMs } from "./clock";
@@ -12,6 +13,15 @@ const linkedStep = and(
   eq(outbox.stepRunId, stepRuns.id),
   eq(outbox.generation, stepRuns.generation),
 );
+
+function dispatchLease({ job, token }: LeasedDispatch) {
+  return and(
+    eq(outbox.stepRunId, job.stepId),
+    eq(outbox.generation, job.generation),
+    eq(outbox.dispatchToken, token),
+    pending,
+  );
+}
 
 export function createD1OutboxRepository(
   binding: Parameters<typeof drizzle>[0],
@@ -59,17 +69,32 @@ export function createD1OutboxRepository(
         .where(sql`
         (${outbox.workspaceId}, ${outbox.runId}, ${outbox.stepRunId}, ${outbox.generation}) in (${candidates})
       `)
-        .returning({ stepId: outbox.stepRunId, generation: outbox.generation });
-      return leased.map((job) => ({ job, token }));
+        .returning({
+          stepId: outbox.stepRunId,
+          generation: outbox.generation,
+          sendAttempt: outbox.sendAttemptCount,
+        });
+      return leased.map(({ stepId, generation, sendAttempt }) => ({
+        job: { stepId, generation },
+        token,
+        sendAttempt,
+      }));
     },
 
-    async markPublished({ job, token }) {
-      const lease = and(
-        eq(outbox.stepRunId, job.stepId),
-        eq(outbox.generation, job.generation),
-        eq(outbox.dispatchToken, token),
-        pending,
-      );
+    async recordUnconfirmed(lease, error, delayMs) {
+      // A broker error may arrive after accepting the message. Keep the same generation and honor the lease.
+      await db
+        .update(outbox)
+        .set({
+          lastErrorCode: error,
+          availableAt: sql`max(${outbox.availableAt}, ${nowMs} + ${delayMs})`,
+        })
+        .where(dispatchLease(lease));
+    },
+
+    async markPublished(dispatch) {
+      const { job } = dispatch;
+      const lease = dispatchLease(dispatch);
       // A newer lease replaces the token. A claim can also win before this confirmation.
       await db.batch([
         db

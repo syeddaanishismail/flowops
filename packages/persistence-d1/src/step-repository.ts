@@ -1,9 +1,15 @@
-import { executionPolicy } from "@flowops/core/dispatch";
 import type { ClaimedStep, StepRepository } from "@flowops/core/execution";
-import { type SQL, sql } from "drizzle-orm";
-import type { drizzle } from "drizzle-orm/d1";
-import { SQLiteAsyncDialect } from "drizzle-orm/sqlite-core";
+import { executionPolicy } from "@flowops/core/execution-policy";
+import { sql } from "drizzle-orm";
 import { nowMs } from "./clock";
+import { transitionAfterFailure } from "./recovery-transition";
+import {
+  attemptForStep,
+  createStepStatements,
+  type D1Binding,
+  executableRun,
+  runForStep,
+} from "./step-statements";
 
 interface ClaimRow {
   node_id: string;
@@ -14,45 +20,9 @@ interface ClaimRow {
   can_retry: 0 | 1;
 }
 
-const runForStep = sql`r.workspace_id = s.workspace_id and r.id = s.run_id`;
-const attemptForStep = sql`
-  a.workspace_id = s.workspace_id and a.run_id = s.run_id and a.step_run_id = s.id
-  and a.generation = s.generation and a.attempt_number = s.attempt_count
-`;
-const dispatchForStep = sql`
-  o.workspace_id = s.workspace_id and o.run_id = s.run_id and o.step_run_id = s.id and o.generation = s.generation
-`;
-const executableRun = sql`r.status in ('queued', 'running')`;
-const dialect = new SQLiteAsyncDialect();
-
-export function createD1StepRepository(
-  binding: Parameters<typeof drizzle>[0],
-): StepRepository {
-  // Compile with Drizzle and bind each statement before passing it to the D1 batch.
-  function prepare(statement: SQL) {
-    const query = dialect.sqlToQuery(statement);
-    return binding.prepare(query.sql).bind(...query.params);
-  }
-
-  function appendEvent(
-    winner: SQL,
-    kind: string,
-    operationId: string,
-    detail: SQL,
-  ) {
-    return prepare(sql`
-      insert into run_events (workspace_id, run_id, seq, step_run_id, kind, operation_id, detail_json, occurred_at_ms)
-      select s.workspace_id, s.run_id, r.next_event_seq - 1, s.id, ${kind}, ${operationId}, ${detail}, s.updated_at_ms
-      from step_runs s join runs r on ${runForStep} where ${winner}
-    `);
-  }
-
-  function clearMarker(winner: SQL) {
-    return prepare(
-      sql`update step_runs as s set write_token = null where ${winner}`,
-    );
-  }
-
+export function createD1StepRepository(binding: D1Binding): StepRepository {
+  const { prepare, appendEvent, clearMarker, supersedePending } =
+    createStepStatements(binding);
   return {
     async claimStep(job, token) {
       const marker = crypto.randomUUID();
@@ -120,6 +90,14 @@ export function createD1StepRepository(
     },
 
     async settleStep(job, token, effect) {
+      if (effect.kind === "retryable_failure") {
+        const committed = await transitionAfterFailure(binding, job, {
+          kind: "node_failure",
+          token,
+          code: effect.code,
+        });
+        return committed ? "settled" : "stale";
+      }
       const marker = crypto.randomUUID();
       const target = sql`s.id = ${job.stepId} and s.generation = ${job.generation}`;
       const winner = sql`${target} and s.write_token = ${marker}`;
@@ -148,13 +126,13 @@ export function createD1StepRepository(
             claim_token = null, lease_expires_at_ms = null, write_token = ${marker}
           where ${target} and s.status = 'running' and s.claim_token = ${token} and s.lease_expires_at_ms > ${nowMs}
             and exists (select 1 from runs r where ${runForStep} and r.status = 'running' and r.expires_at_ms > ${nowMs})
-            and exists (select 1 from step_attempts a where ${attemptForStep} and a.claim_token = ${token} and a.status = 'running')
+            and exists (select 1 from step_attempts a where ${attemptForStep} and a.generation = s.generation and a.claim_token = ${token} and a.status = 'running')
           returning id
         `),
         prepare(sql`
           update step_attempts as a set status = ${error ? "terminal_failure" : "succeeded"},
             finished_at_ms = s.updated_at_ms, error_code = ${error}
-          from step_runs s where ${attemptForStep} and ${winner}
+          from step_runs s where ${attemptForStep} and a.generation = s.generation and ${winner}
         `),
         prepare(sql`
           update runs as r set status = ${next ? "running" : effect.kind}, updated_at_ms = s.updated_at_ms,
@@ -167,10 +145,7 @@ export function createD1StepRepository(
           crypto.randomUUID(),
           sql`json_object('generation', s.generation, 'attempt', s.attempt_count, 'failureCode', s.failure_code)`,
         ),
-        prepare(sql`
-          update outbox as o set superseded_at_ms = s.updated_at_ms, dispatch_token = null
-          from step_runs s where ${dispatchForStep} and ${winner} and o.published_at_ms is null and o.superseded_at_ms is null
-        `),
+        supersedePending(winner),
         ...successor,
         clearMarker(winner),
       ]);

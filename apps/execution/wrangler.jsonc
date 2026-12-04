@@ -17,7 +17,8 @@
   "queues": {
     "producers": [{ "binding": "STEP_QUEUE", "queue": "flowops-steps" }],
     "consumers": [
-      { "queue": "flowops-steps", "dead_letter_queue": "flowops-steps-dead-letter" }
+      { "queue": "flowops-steps", "dead_letter_queue": "flowops-steps-dead-letter" },
+      { "queue": "flowops-steps-dead-letter" }
     ]
   }
 }

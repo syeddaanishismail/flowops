@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./outbox": "./src/outbox-repository.ts",
+    "./recovery": "./src/recovery-repository.ts",
     "./run-queries": "./src/run-queries.ts",
     "./runs": "./src/run-repository.ts",
     "./steps": "./src/step-repository.ts",
