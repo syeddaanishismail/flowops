@@ -28,9 +28,26 @@ pnpm db:migrate:local
 
 Commit the generated SQL files and Drizzle metadata together. The Workers integration suite applies the same migration files to isolated D1 storage. The Phase 2A migration probe uses a separate test fixture directory and never enters the shared migration history.
 
+### GitHub sign-in and workspace access
+
+Create a GitHub OAuth App with homepage URL `http://localhost:5173` and callback URL `http://localhost:5173/api/auth/callback/github`. Set these values in the ignored `apps/app/.dev.vars` file. Generate a unique authentication secret with `openssl rand -hex 32`. [Better Auth GitHub setup](https://better-auth.com/docs/authentication/github)
+
+```dotenv
+BETTER_AUTH_URL=http://localhost:5173
+BETTER_AUTH_SECRET=<generated secret>
+GITHUB_CLIENT_ID=<OAuth app client ID>
+GITHUB_CLIENT_SECRET=<OAuth app client secret>
+```
+
+Run `pnpm db:migrate:local` and `pnpm dev`, then open the configured origin in your browser. Choose **Sign in with GitHub** and create your workspace. Onboarding creates the workspace, its owner membership, and its audit event in one D1 batch. A repeated submission returns the user's existing workspace. Workspace reads resolve the current membership from the authenticated session and return its role. [D1 batch semantics](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+
+The [auth migration](../database/migrations/0003_github_auth.sql) adds sessions, GitHub accounts, and OAuth verification records. It reuses the existing `user` table and its IDs. Existing unlinked identities retain their memberships and require explicit account linking work if they later need GitHub access. OAuth sign-in encrypts provider tokens before storing them. A guarded cleanup after the callback's account write attempt allows a retry when that write fails, with deletion limited to the newly created user without an account, session, or workspace membership. [Better Auth Drizzle adapter](https://better-auth.com/docs/adapters/drizzle) · [Better Auth account options](https://better-auth.com/docs/reference/options#account)
+
+Run `pnpm --filter @flowops/app exec vitest run worker/auth.test.ts worker/workspaces.test.ts` to verify the callback with simulated GitHub responses and inspect the behavior against local D1. Use real OAuth credentials for a live sign-in check. For hosted sign-in, use the deployed HTTPS origin and its matching GitHub callback URL, and store the secret values as App Worker secrets. [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+
 ### Workflow publishing contract
 
-The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration. Authenticated HTTP routes and GitHub sign-in come with the app integration. When adding Better Auth, reconcile its generated `user` schema with the initial identity migration and preserve the user IDs referenced by memberships.
+The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration. Phase 3B connects the workflow operations to the signed-in browser.
 
 Wrangler generates each Worker's binding declarations from its configuration during `pnpm typecheck`. Change the Wrangler configuration when a binding changes. Use ignored `.dev.vars` files for local secrets and Wrangler secrets for deployed Workers when those integrations are added. [Workers local development](https://developers.cloudflare.com/workers/local-development/multi-workers/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 

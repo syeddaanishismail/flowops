@@ -1,6 +1,6 @@
 # FlowOps
 
-FlowOps is a workflow automation platform for building and publishing workflows and tracking their execution. Phase 2 provides draft publishing, manual run admission, queue execution, and recovery through a local test harness. The public React app serves the foundation UI and API.
+FlowOps is a workflow automation platform for building and publishing workflows and tracking their execution. Phase 2 provides draft publishing, manual run admission, queue execution, and recovery through a local test harness. The React app supports GitHub sign-in and workspace onboarding.
 
 ## Quick start
 
@@ -13,6 +13,8 @@ pnpm dev
 ```
 
 Open `http://localhost:5173`. The Vite dev server runs both Workers with a shared local D1 database. The app links to `/api/health` for database readiness and `/api/openapi.json` for the API contract.
+
+Configure GitHub OAuth to sign in and create your first workspace. [GitHub sign-in setup](docs/development.md#github-sign-in-and-workspace-access)
 
 ## Checks
 

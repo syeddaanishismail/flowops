@@ -4,18 +4,21 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./auth": "./src/auth-adapter.ts",
     "./outbox": "./src/outbox-repository.ts",
     "./recovery": "./src/recovery-repository.ts",
     "./run-queries": "./src/run-queries.ts",
     "./runs": "./src/run-repository.ts",
     "./steps": "./src/step-repository.ts",
-    "./workflows": "./src/workflow-repository.ts"
+    "./workflows": "./src/workflow-repository.ts",
+    "./workspaces": "./src/workspace-repository.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.29",
     "@flowops/core": "workspace:*",
     "drizzle-orm": "0.45.4"
   },

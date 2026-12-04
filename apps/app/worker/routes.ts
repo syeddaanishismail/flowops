@@ -1,7 +1,12 @@
 import type { StorageHealth } from "@flowops/core/storage-health";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
+import { type WorkspaceAccess, workspaceRoutes } from "./workspace-routes";
 
-export const app = new OpenAPIHono<{ Bindings: { storageHealth: StorageHealth } }>();
+type AppRoutes = {
+  Bindings: { storageHealth: StorageHealth; workspaceAccess?: WorkspaceAccess };
+};
+export const app = new OpenAPIHono<AppRoutes>();
 
 const health = createRoute({
   method: "get",
@@ -10,11 +15,17 @@ const health = createRoute({
   responses: {
     200: {
       description: "Database is reachable",
-      content: { "application/json": { schema: z.object({ status: z.literal("ok") }) } },
+      content: {
+        "application/json": { schema: z.object({ status: z.literal("ok") }) },
+      },
     },
     503: {
       description: "Database is unavailable",
-      content: { "application/json": { schema: z.object({ status: z.literal("unavailable") }) } },
+      content: {
+        "application/json": {
+          schema: z.object({ status: z.literal("unavailable") }),
+        },
+      },
     },
   },
 });
@@ -30,6 +41,19 @@ app.openapi(health, async (context) => {
     return context.json({ status: "unavailable" }, 503);
   }
 });
+
+function handleAuth(context: Context<AppRoutes>) {
+  const access = context.env.workspaceAccess;
+  if (access) return access.identity.handle(context.req.raw);
+  context.header("Cache-Control", "no-store");
+  return context.json({ error: "GitHub sign-in is unavailable" }, 503);
+}
+
+app.get("/api/auth/get-session", handleAuth);
+app.get("/api/auth/callback/github", handleAuth);
+app.post("/api/auth/sign-in/social", handleAuth);
+app.post("/api/auth/sign-out", handleAuth);
+app.route("/api/workspaces", workspaceRoutes);
 
 app.doc("/api/openapi.json", {
   openapi: "3.0.3",
