@@ -1,0 +1,53 @@
+import type { RunQueries } from "@flowops/core/run-queries";
+import type { createRunService } from "@flowops/core/runs";
+import type { createWorkflowService } from "@flowops/core/workflows";
+import type { WorkspaceService } from "@flowops/core/workspaces";
+import { z } from "@hono/zod-openapi";
+import type { IdentityAccess } from "./auth";
+
+export interface WorkspaceAccess {
+  identity: IdentityAccess;
+  service: WorkspaceService;
+  workflows: ReturnType<typeof createWorkflowService>;
+  runs: ReturnType<typeof createRunService>;
+  runQueries: RunQueries;
+  onRunAccepted(): void;
+}
+
+export type WorkspaceRoutes = {
+  Bindings: { workspaceAccess?: WorkspaceAccess };
+  Variables: { userId: string; access: WorkspaceAccess };
+};
+
+export function jsonResponse<S extends z.ZodType>(
+  description: string,
+  schema: S,
+) {
+  return { description, content: { "application/json": { schema } } };
+}
+
+export function jsonBody<S extends z.ZodType>(schema: S) {
+  return {
+    required: true,
+    content: { "application/json": { schema } },
+  } as const;
+}
+
+export const error = z.object({ error: z.string() });
+
+export const authResponses = {
+  401: jsonResponse("Sign-in required", error),
+  503: jsonResponse("Sign-in configuration unavailable", error),
+};
+
+export const readResponses = {
+  ...authResponses,
+  400: jsonResponse("Invalid request", error),
+  404: jsonResponse("Resource is unavailable to this user", error),
+};
+
+export const writeResponses = {
+  ...readResponses,
+  403: jsonResponse("Request origin is not allowed", error),
+  413: jsonResponse("Request body is too large", error),
+};

@@ -1,7 +1,8 @@
 import type { StorageHealth } from "@flowops/core/storage-health";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
-import { type WorkspaceAccess, workspaceRoutes } from "./workspace-routes";
+import type { WorkspaceAccess } from "./workspace-context";
+import { workspaceRoutes } from "./workspace-routes";
 
 type AppRoutes = {
   Bindings: { storageHealth: StorageHealth; workspaceAccess?: WorkspaceAccess };

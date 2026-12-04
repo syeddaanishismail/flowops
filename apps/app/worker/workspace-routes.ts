@@ -1,37 +1,26 @@
-import {
-  workspaceNameLimit,
-  workspaceRoles,
-  type WorkspaceService,
-} from "@flowops/core/workspaces";
+import { workspaceNameLimit, workspaceRoles } from "@flowops/core/workspaces";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import type { IdentityAccess } from "./auth";
-
-export interface WorkspaceAccess {
-  identity: IdentityAccess;
-  service: WorkspaceService;
-}
+import { bodyLimit } from "hono/body-limit";
+import { runRoutes } from "./run-routes";
+import { workflowRoutes } from "./workflow-routes";
+import {
+  authResponses,
+  error,
+  type WorkspaceRoutes,
+  writeResponses,
+} from "./workspace-context";
 
 const workspace = z.object({
   id: z.uuid(),
   name: z.string(),
   role: z.enum(workspaceRoles),
 });
-const error = z.object({ error: z.string() });
-const authResponses = {
-  401: {
-    description: "Sign-in required",
-    content: { "application/json": { schema: error } },
-  },
-  503: {
-    description: "Sign-in configuration unavailable",
-    content: { "application/json": { schema: error } },
-  },
-} as const;
-
-export const workspaceRoutes = new OpenAPIHono<{
-  Bindings: { workspaceAccess?: WorkspaceAccess };
-  Variables: { userId: string; workspaces: WorkspaceService };
-}>();
+export const workspaceRoutes = new OpenAPIHono<WorkspaceRoutes>();
+const limitWriteBody = bodyLimit({
+  maxSize: 256 * 1024,
+  onError: (context) =>
+    context.json({ error: "Request body is too large" }, 413),
+});
 
 workspaceRoutes.use("*", async (context, next) => {
   context.header("Cache-Control", "no-store");
@@ -39,15 +28,13 @@ workspaceRoutes.use("*", async (context, next) => {
   if (!access) return context.json({ error: "Sign-in is unavailable" }, 503);
   const userId = await access.identity.userId(context.req.raw.headers);
   if (!userId) return context.json({ error: "Sign-in required" }, 401);
-  if (
-    context.req.method === "POST" &&
-    context.req.header("Origin") !== access.identity.origin
-  ) {
+  const writes = ["POST", "PUT"].includes(context.req.method);
+  if (writes && context.req.header("Origin") !== access.identity.origin) {
     return context.json({ error: "Request origin is not allowed" }, 403);
   }
   context.set("userId", userId);
-  context.set("workspaces", access.service);
-  await next();
+  context.set("access", access);
+  return writes ? limitWriteBody(context, next) : await next();
 });
 
 workspaceRoutes.openapi(
@@ -68,7 +55,9 @@ workspaceRoutes.openapi(
     },
   }),
   async (context) => {
-    const workspaces = await context.var.workspaces.list(context.var.userId);
+    const workspaces = await context.var.access.service.list(
+      context.var.userId,
+    );
     return context.json({ workspaces }, 200);
   },
 );
@@ -94,7 +83,7 @@ workspaceRoutes.openapi(
   }),
   async (context) => {
     const { workspaceId } = context.req.valid("param");
-    const record = await context.var.workspaces.get(
+    const record = await context.var.access.service.get(
       context.var.userId,
       workspaceId,
     );
@@ -122,6 +111,8 @@ workspaceRoutes.openapi(
     },
     responses: {
       ...authResponses,
+      403: writeResponses[403],
+      413: writeResponses[413],
       200: {
         description: "Existing workspace",
         content: { "application/json": { schema: workspace } },
@@ -131,15 +122,11 @@ workspaceRoutes.openapi(
         content: { "application/json": { schema: workspace } },
       },
       400: { description: "Invalid workspace name" },
-      403: {
-        description: "Request origin is not allowed",
-        content: { "application/json": { schema: error } },
-      },
     },
   }),
   async (context) => {
     const { name } = context.req.valid("json");
-    const result = await context.var.workspaces.createFirst(
+    const result = await context.var.access.service.createFirst(
       context.var.userId,
       name,
     );
@@ -155,3 +142,6 @@ workspaceRoutes.openapi(
     }
   },
 );
+
+workspaceRoutes.route("/", workflowRoutes);
+workspaceRoutes.route("/", runRoutes);
