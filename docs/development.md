@@ -6,21 +6,27 @@
 | --- | --- |
 | `apps/app` | React and Tailwind shell, Hono API, and the App Worker's Wrangler configuration. |
 | `apps/execution` | Private Worker with scheduled readiness and queue entry points, plus its Wrangler configuration. |
-| `database/migrations` | Shared location for SQL migrations as the D1 schema is introduced. |
+| `packages/core` | Application interfaces, including `StorageHealth`. |
+| `packages/persistence-d1` | Drizzle D1 adapter, schema entry point, and Drizzle Kit configuration. |
+| `database/migrations` | Shared D1 SQL migration history and Drizzle metadata. |
+| `database/test-fixtures` | SQL fixtures for local Workers tests. |
 | `tests/e2e` | Production-build browser smoke test. |
 | `.github/workflows/ci.yml` | Frozen install, lint, type checks, integration tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
-The [architecture report](flowops-architecture.md) describes the eventual workflow features. Phase 1 verifies the app shell, the API contract, and the D1 and Worker configuration. Workflow tables and Drizzle migrations begin with the first domain schema. A queue delivery during Phase 1 is retried and can reach the dead-letter queue. Send workflow jobs only when the execution handlers are in place.
+The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Phase 2B introduces the first application tables. A queue delivery to the foundation handler is retried and can reach the dead-letter queue. Send workflow jobs when the execution handlers are in place.
 
 ## Local configuration
 
 Run `pnpm dev` from the repository root. The Cloudflare Vite plugin starts the App Worker and its auxiliary Execution Worker with local bindings. Both use the same placeholder D1 ID so they see the same local database. The App Worker exposes `/api/health` and `/api/openapi.json`; scheduled readiness checks in the Execution Worker log whether its D1 query completes.
 
-Local databases and queues use the simulator. Once a SQL migration exists, apply it with the App Worker's D1 binding.
+Local databases and queues use the simulator. Define application tables under `packages/persistence-d1/src/schema`, then generate and review the migration SQL before applying it to the App Worker's local D1 binding.
 
 ```sh
-pnpm --filter @flowops/app exec wrangler d1 migrations apply DB --local
+pnpm db:generate
+pnpm db:migrate:local
 ```
+
+Commit the generated SQL files and Drizzle metadata together. The Workers integration suite applies the same migration files to isolated D1 storage. The Phase 2A migration probe uses a separate test fixture directory and never enters the shared migration history.
 
 Wrangler generates each Worker's binding declarations from its configuration during `pnpm typecheck`. Change the Wrangler configuration when a binding changes. Use ignored `.dev.vars` files for local secrets and Wrangler secrets for deployed Workers when those integrations are added. [Workers local development](https://developers.cloudflare.com/workers/local-development/multi-workers/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 

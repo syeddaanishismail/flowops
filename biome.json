@@ -1,5 +1,35 @@
 {
   "files": {
     "includes": ["**", "!**/dist", "!**/.wrangler", "!**/worker-configuration.d.ts"]
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "packages/core/src/**",
+        "apps/app/src/**",
+        "apps/app/worker/**",
+        "apps/execution/src/**",
+        "!apps/app/worker/index.ts",
+        "!apps/execution/src/index.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@flowops/persistence-*", "**/persistence-d1/**", "drizzle-orm", "drizzle-orm/**", "cloudflare:workers", "@cloudflare/workers-types", "@cloudflare/workers-types/**", "pg", "postgres", "@neondatabase/serverless"],
+                    "message": "Use the core storage interface. Wire database adapters at the Worker entry point."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

@@ -2,6 +2,10 @@
   "name": "@flowops/execution",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@flowops/core": "workspace:*",
+    "@flowops/persistence-d1": "workspace:*"
+  },
   "scripts": {
     "cf:types": "wrangler types --env-interface ExecutionEnv",
     "typecheck": "tsc -p tsconfig.json"

@@ -6,12 +6,14 @@
   "scripts": {
     "dev": "pnpm --filter @flowops/app dev",
     "build": "pnpm --filter @flowops/app build",
-    "lint": "biome lint apps tests playwright.config.ts",
+    "lint": "biome lint apps packages tests playwright.config.ts",
     "typecheck": "pnpm -r cf:types && pnpm -r typecheck",
     "test": "pnpm --filter @flowops/app test",
     "test:e2e": "playwright test",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "deploy:dry-run": "pnpm --filter @flowops/app deploy:dry-run"
+    "deploy:dry-run": "pnpm --filter @flowops/app deploy:dry-run",
+    "db:generate": "pnpm --filter @flowops/persistence-d1 db:generate",
+    "db:migrate:local": "pnpm --filter @flowops/app exec wrangler d1 migrations apply DB --local"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.0",

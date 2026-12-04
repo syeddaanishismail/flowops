@@ -1,0 +1,11 @@
+{
+  "name": "@flowops/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./storage-health": "./src/application/ports/storage-health.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

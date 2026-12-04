@@ -1,9 +1,9 @@
+import { createD1StorageHealth } from "@flowops/persistence-d1";
+import { checkScheduledReadiness } from "./scheduled";
+
 export default {
   async scheduled(controller, env) {
-    await env.DB.prepare("SELECT 1").first();
-    console.info("FlowOps execution readiness check passed", {
-      cron: controller.cron,
-    });
+    await checkScheduledReadiness(controller.cron, createD1StorageHealth(env.DB));
   },
 
   queue(batch) {
