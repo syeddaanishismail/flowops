@@ -1,0 +1,5 @@
+{
+  "files": {
+    "includes": ["**", "!**/dist", "!**/.wrangler", "!**/worker-configuration.d.ts"]
+  }
+}

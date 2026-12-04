@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+dist/
+.wrangler/
+worker-configuration.d.ts
+coverage/
+playwright-report/
+test-results/
+.DS_Store
+.dev.vars*
+.env*
+!.env.example

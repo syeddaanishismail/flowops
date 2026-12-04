@@ -1,0 +1,33 @@
+{
+  "name": "@flowops/app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "cf:types": "wrangler types --env-interface AppEnv",
+    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json",
+    "test": "vitest run",
+    "deploy:dry-run": "wrangler deploy --dry-run && wrangler deploy --dry-run --config dist/flowops_execution/wrangler.json"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.2.0",
+    "hono": "^4.12.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.0",
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@tailwindcss/vite": "^4.2.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "tailwindcss": "^4.2.0",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@flowops/execution",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "cf:types": "wrangler types --env-interface ExecutionEnv",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

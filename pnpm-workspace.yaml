@@ -1,0 +1,18 @@
+packages:
+  - 'apps/*'
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+
+overrides:
+  # Cloudflare's local tooling still pins ws releases affected by GHSA-37g9-w4hg-h9qr.
+  'ws@>=8.0.0 <8.23.0': '8.23.1'
+
+minimumReleaseAgeExclude:
+  - '@cloudflare/vite-plugin@1.72.0'
+  - '@cloudflare/vitest-plugin@1.10.3'
+  - '@cloudflare/workers-utils@0.61.0'
+  - miniflare@5.20261201.0-beta
+  - wrangler@4.171.0

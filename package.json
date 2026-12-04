@@ -1,0 +1,22 @@
+{
+  "name": "flowops",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=22.22.0" },
+  "scripts": {
+    "dev": "pnpm --filter @flowops/app dev",
+    "build": "pnpm --filter @flowops/app build",
+    "lint": "biome lint apps tests playwright.config.ts",
+    "typecheck": "pnpm -r cf:types && pnpm -r typecheck",
+    "test": "pnpm --filter @flowops/app test",
+    "test:e2e": "playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "deploy:dry-run": "pnpm --filter @flowops/app deploy:dry-run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.0",
+    "@playwright/test": "^1.58.0",
+    "typescript": "~6.0.0",
+    "wrangler": "^4.171.0"
+  }
+}
