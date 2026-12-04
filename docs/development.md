@@ -49,21 +49,31 @@ Run `pnpm --filter @flowops/app exec vitest run worker/auth.test.ts worker/works
 
 After signing in, select a workspace where you are an owner or editor. Choose **Save sample draft**, **Publish workflow**, and **Run workflow**. The `constant` and `passthrough` steps each return `{"total":42}`. The run page reads the pinned version ID, step outputs, and ordered events from D1. Its URL reopens the run for current workspace members.
 
-The workspace API below requires a session. Writes also require the configured app origin and an owner or editor membership. Run details and events are available to current viewers as well.
+### Workflow editor and run history
+
+Choose **Create workflow** to start an empty draft. Add `constant` and `passthrough` steps on the canvas. Edit a constant’s JSON value in the step panel. Draw a connection on the canvas or use **Connect from** and **Connect to**. **Save draft** persists the graph and node positions. **Publish workflow** validates the saved revision and creates an immutable version. The server rejects a stale revision, and the editor offers to discard local edits and load the current draft. Existing graphs without positions open with a default layout. [React Flow interactivity](https://reactflow.dev/learn/concepts/adding-interactivity)
+
+**Run history** lists the workspace’s newest runs first. Open a run to inspect its pinned version, persisted outputs, and event timeline. Owners and editors can retry one eligible failure within the original run deadline, subject to active-run capacity. A retry resumes the original run and preserves its version and completed steps. Viewers can open published definitions and run history.
+
+The workspace API requires a session. Writes also require the configured app origin and an owner or editor membership.
 
 | Method | Path under `/api/workspaces/{workspaceId}` | Purpose |
 | --- | --- | --- |
+| GET | `/workflows` | List workflows visible to the member. |
 | POST | `/workflows` | Create a named draft. |
 | GET | `/workflows/{workflowId}/draft` | Read the editable draft and its revision. |
 | PUT | `/workflows/{workflowId}/draft` | Save a graph against its expected revision. |
+| GET | `/workflows/{workflowId}/published` | Read the current published definition. |
 | POST | `/workflows/{workflowId}/publish` | Publish an immutable version for a draft revision. |
 | POST | `/workflows/{workflowId}/runs` | Start a manual run with an `Idempotency-Key` and JSON input. |
+| GET | `/runs` | Read newest-first history. Pass the returned cursor as `before=<acceptedAt>:<id>` for older results. |
 | GET | `/runs/{runId}` | Read persisted run status and step outputs. |
 | GET | `/runs/{runId}/events` | Read ascending event sequences with optional `after` and `limit` parameters. |
+| POST | `/runs/{runId}/retry` | Reopen an eligible failed step with a UUID `operationId` that can be reused if the response is lost. |
 
-After accepting a manual run, the App Worker attempts outbox dispatch in the background. The Execution Worker consumes the message and dispatches subsequent steps. Its scheduled sweep recovers eligible outbox rows after publication failures. The browser polls the run and reads new events after its last cursor until the run finishes. [Workers `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)
+After accepting a manual run or retry, the App Worker attempts outbox dispatch in the background. The Execution Worker consumes the message and dispatches subsequent steps. Its scheduled sweep recovers eligible outbox rows after publication failures. The browser polls active runs and reads new events after its last cursor. [Workers `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)
 
-Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts` to verify the sample through Chromium, the built Workers, D1, and queues. The test seeds a signed session in an isolated local harness, so it can run before live GitHub OAuth is configured. [Wrangler integration test harness](https://developers.cloudflare.com/workers/wrangler/api/#createtestharness)
+Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts` to verify editing, publication, run history, and manual retry through Chromium, the built Workers, D1, and queues. Tests seed signed sessions and an exhausted-step fixture in an isolated local harness. [Wrangler integration test harness](https://developers.cloudflare.com/workers/wrangler/api/#createtestharness)
 
 ### Workflow publishing contract
 

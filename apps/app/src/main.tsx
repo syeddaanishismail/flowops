@@ -11,7 +11,7 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <main className="mx-auto max-w-2xl px-6 py-16">
+    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-14">
       <h1 className="text-4xl font-semibold tracking-tight">FlowOps</h1>
       <p className="mt-3 text-slate-600">Workflow automation platform</p>
       <div className="mt-8 border-y border-slate-200 py-6">

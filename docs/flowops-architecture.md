@@ -10,6 +10,8 @@ The design uses one TypeScript repository, two Cloudflare Workers, one D1 databa
 
 Phase 3B adds authenticated draft save, publication, and manual runs to the browser. The App Worker attempts outbox dispatch after run admission. The Execution Worker runs the steps and recovers eligible outbox entries. The browser reads persisted step outputs and run events. [Manual workflow demo](development.md#manual-workflow-demo)
 
+Phase 3C adds the React Flow editor, paginated workspace run history, and manual retry of eligible failed steps. Drafts store optional canvas positions in graph JSON. History uses the existing workspace and admission-time index. Retry reopens the original run through the audited recovery command. [Workflow editor and run history](development.md#workflow-editor-and-run-history)
+
 ## Final technology stack
 
 | Layer | Technology and role |

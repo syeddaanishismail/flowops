@@ -1,7 +1,8 @@
 import { type Workspace, workspaceNameLimit } from "@flowops/core/workspaces";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/react";
 import { type FormEvent, useEffect, useState } from "react";
-import { ManualWorkflow } from "./manual-workflow";
+import { WorkflowWorkspace } from "./workflow-workspace";
 
 const auth = createAuthClient();
 const button =
@@ -96,8 +97,24 @@ export function WorkspaceAccess() {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
-      <Workspaces key={session.user.id} />
+      <SignedInWorkspaces key={session.user.id} />
     </section>
+  );
+}
+
+function SignedInWorkspaces() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, refetchOnWindowFocus: false },
+        },
+      }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Workspaces />
+    </QueryClientProvider>
   );
 }
 
@@ -204,6 +221,7 @@ function Workspaces() {
                   if (workspace.id === selected.id) return;
                   const url = new URL(window.location.href);
                   url.searchParams.set("workspace", workspace.id);
+                  url.searchParams.delete("workflow");
                   url.searchParams.delete("run");
                   window.history.replaceState(null, "", url);
                   setSelectedId(workspace.id);
@@ -218,7 +236,7 @@ function Workspaces() {
           ))}
         </ul>
       </div>
-      <ManualWorkflow key={selected.id} workspace={selected} />
+      <WorkflowWorkspace key={selected.id} workspace={selected} />
     </div>
   );
 }

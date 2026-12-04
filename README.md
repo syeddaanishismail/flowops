@@ -1,6 +1,6 @@
 # FlowOps
 
-FlowOps is a workflow automation platform for building and publishing workflows and tracking their execution. The React app supports GitHub sign-in, workspace onboarding, and manually running a two-step sample with persisted step results and a run timeline.
+FlowOps is a workflow automation platform for building and publishing workflows and tracking their execution. The React app supports GitHub sign-in, workspace onboarding, a visual workflow editor, and run history with step results, timelines, and retry controls.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The Vite dev server runs both Workers with a shared local D1 database. The app links to `/api/health` for database readiness and `/api/openapi.json` for the API contract.
 
-Configure GitHub OAuth to sign in and create your first workspace. Then save, publish, and run the sample from the workspace. [GitHub sign-in setup](docs/development.md#github-sign-in-and-workspace-access) · [Manual workflow demo](docs/development.md#manual-workflow-demo)
+Configure GitHub OAuth to sign in and create your first workspace. Build a workflow or save the sample, then publish, run, and inspect it. [GitHub sign-in setup](docs/development.md#github-sign-in-and-workspace-access) · [Workflow editor and run history](docs/development.md#workflow-editor-and-run-history)
 
 ## Checks
 
@@ -25,7 +25,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-`pnpm check` runs lint and type checks, exercises D1 contracts from an empty migrated database, builds both Workers, and runs the queue tests against the built Execution Worker. The dry runs validate the deployment bundles. The Playwright suite includes a signed-in sample run against both built Workers using isolated D1 and queues.
+`pnpm check` runs lint and type checks, exercises D1 contracts from an empty migrated database, builds both Workers, and runs the queue tests against the built Execution Worker. The dry runs validate the deployment bundles. The Playwright suite builds a graph, reopens it, runs it, and exercises manual recovery against both built Workers using isolated D1 and queues.
 
 ## Project docs
 

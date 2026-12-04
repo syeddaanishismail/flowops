@@ -1,1 +1,67 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    background: var(--color-slate-50);
+    color: var(--color-slate-950);
+  }
+}
+
+@layer components {
+  .console-panel {
+    padding: 1rem;
+    border: 1px solid var(--color-slate-200);
+    border-radius: 0.75rem;
+    background: white;
+  }
+
+  @media (width >= 40rem) {
+    .console-panel {
+      padding: 1.25rem;
+    }
+  }
+
+  .primary-action,
+  .secondary-action {
+    border: 1px solid transparent;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .primary-action {
+    background: var(--color-teal-800);
+    color: white;
+  }
+
+  .secondary-action {
+    border-color: var(--color-slate-300);
+    background: white;
+    color: var(--color-slate-800);
+  }
+
+  .primary-action:disabled,
+  .secondary-action:disabled {
+    opacity: 0.5;
+  }
+
+  .primary-action:hover:not(:disabled) {
+    background: var(--color-teal-900);
+  }
+
+  .secondary-action:hover:not(:disabled) {
+    background: var(--color-slate-50);
+  }
+
+  .form-field {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--color-slate-300);
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.625rem;
+    background: white;
+    color: var(--color-slate-950);
+    font-size: var(--text-sm);
+  }
+}

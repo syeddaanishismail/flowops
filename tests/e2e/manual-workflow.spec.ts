@@ -198,6 +198,7 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   const run = (await accepted.json()) as {
     id: string;
     workflowVersionId: string;
+    acceptedAt: number;
   };
   expect(run.workflowVersionId).toBe(version.id);
   const replayedRun = await server.fetch(startPath, start);
@@ -210,6 +211,10 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   expect(conflict.status).toBe(409);
 
   const runPath = `${workspacePath}/runs/${run.id}`;
+  const historyPath = `${workspacePath}/runs`;
+  expect(
+    (await server.fetch(historyPath, { headers: memberHeaders })).status,
+  ).toBe(404);
   expect((await server.fetch(runPath, { headers: memberHeaders })).status).toBe(
     404,
   );
@@ -226,6 +231,59 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   expect((await server.fetch(runPath, { headers: memberHeaders })).status).toBe(
     200,
   );
+  const history = await server.fetch(`${historyPath}?limit=1`, {
+    headers: memberHeaders,
+  });
+  expect(history.status).toBe(200);
+  expect(await history.json()).toMatchObject({
+    runs: [
+      { id: run.id, workflowName: "HTTP contract fixture", versionNumber: 1 },
+    ],
+    nextCursor: null,
+  });
+  const secondRun = await server.fetch(startPath, {
+    ...start,
+    headers: { ...start.headers, "Idempotency-Key": "history-tiebreaker" },
+  });
+  expect(secondRun.status).toBe(202);
+  const { id: secondId } = (await secondRun.json()) as { id: string };
+  await DB.prepare("UPDATE runs SET accepted_at_ms = ? WHERE id = ?")
+    .bind(run.acceptedAt, secondId)
+    .run();
+  const newest = await server.fetch(`${historyPath}?limit=1`, {
+    headers: memberHeaders,
+  });
+  const [newerId, olderId] = [run.id, secondId].sort().reverse();
+  expect(await newest.json()).toMatchObject({
+    runs: [{ id: newerId }],
+    nextCursor: { acceptedAt: run.acceptedAt, id: newerId },
+  });
+  const older = await server.fetch(
+    `${historyPath}?limit=1&before=${run.acceptedAt}:${newerId}`,
+    { headers: memberHeaders },
+  );
+  expect(await older.json()).toMatchObject({
+    runs: [{ id: olderId }],
+    nextCursor: null,
+  });
+  const visible = await server.fetch(workflowsPath, { headers: memberHeaders });
+  expect(await visible.json()).toMatchObject({
+    workflows: [{ id: draft.id, publishedVersionId: version.id }],
+  });
+  const publishedPath = `${workflowsPath}/${draft.id}/published`;
+  expect(
+    (await server.fetch(publishedPath, { headers: memberHeaders })).status,
+  ).toBe(200);
+  const retryPath = `${runPath}/retry`;
+  expect(
+    (
+      await server.fetch(retryPath, {
+        method: "POST",
+        headers: { ...writeHeaders, ...memberHeaders },
+        body: JSON.stringify({ operationId: randomUUID() }),
+      })
+    ).status,
+  ).toBe(404);
   const firstPage = await server.fetch(`${runPath}/events?after=0&limit=1`, {
     headers: memberHeaders,
   });
@@ -257,4 +315,161 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
       })
     ).status,
   ).toBe(404);
+});
+
+test("builds a graph, reopens its draft, and finds the result in run history", async ({
+  page,
+}) => {
+  const actor = await signedInWorkspace();
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: actor.cookie,
+      url: origin,
+      httpOnly: true,
+    },
+  ]);
+  await page.goto(origin);
+  await page
+    .getByRole("textbox", { name: "Workflow name" })
+    .fill("Canvas workflow");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await page.getByRole("button", { name: "Add constant" }).click();
+  await page
+    .getByRole("textbox", { name: "Constant value (JSON)" })
+    .fill('{"amount":17}');
+  await page.getByRole("button", { name: "Add passthrough" }).click();
+  await page.getByLabel("Connect from").selectOption({ label: "Constant 1" });
+  await page.getByLabel("Connect to").selectOption({ label: "Passthrough 2" });
+  await page.getByRole("button", { name: "Connect steps" }).click();
+  const canvas = page.getByRole("region", { name: "Workflow canvas" });
+  await canvas.getByRole("button", { name: "Fit View" }).click();
+  const node = canvas.getByText("Constant 1", { exact: true });
+  await node.scrollIntoViewIfNeeded();
+  const box = await node.boundingBox();
+  if (!box) throw new Error("Expected a node on the workflow canvas.");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 24,
+    box.y + box.height / 2 + 24,
+    { steps: 5 },
+  );
+  await page.mouse.up();
+  const savedRequest = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/draft"),
+  );
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  const saved = (await savedRequest).postDataJSON();
+  expect(saved.graph.nodes[0].position).not.toEqual({ x: 0, y: 0 });
+  await expect(
+    page.getByText("Draft revision 2 saved", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Canvas workflow" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Constant 1 → Passthrough 2", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Publish workflow" }).click();
+  await page.getByRole("button", { name: "Run workflow" }).click();
+  const run = page.getByRole("region", { name: "Run details" });
+  await expect(run.getByRole("status")).toHaveText("Run succeeded", {
+    timeout: 20_000,
+  });
+  await expect(run.getByLabel("Step results").getByRole("listitem")).toHaveText(
+    [/constant.*"amount": 17/s, /passthrough.*"amount": 17/s],
+  );
+  const history = page.getByRole("region", { name: "Run history" });
+  await expect(
+    history.getByText("Canvas workflow", { exact: true }),
+  ).toBeVisible();
+  await history.getByRole("link", { name: "Canvas workflow" }).click();
+  await expect(run.getByRole("status")).toHaveText("Run succeeded");
+});
+
+test("retries an exhausted step from run details and keeps the original run", async ({
+  page,
+}) => {
+  const actor = await signedInWorkspace();
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: actor.cookie,
+      url: origin,
+      httpOnly: true,
+    },
+  ]);
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Save sample draft" }).click();
+  await page.getByRole("button", { name: "Publish workflow" }).click();
+  await page.getByRole("button", { name: "Run workflow" }).click();
+  const details = page.getByRole("region", { name: "Run details" });
+  await expect(details.getByRole("status")).toHaveText("Run succeeded", {
+    timeout: 20_000,
+  });
+  const runId = new URL(page.url()).searchParams.get("run");
+  expect(runId).toBeTruthy();
+  const version = await details.getByText(/^Version /).textContent();
+  const { DB } = await server.getWorker().getEnv();
+  // Seed an exhausted final attempt while preserving the predecessor and the pinned version.
+  await DB.batch([
+    DB.prepare("UPDATE runs SET status = 'failed' WHERE id = ?").bind(runId),
+    DB.prepare(
+      "UPDATE step_runs SET status = 'failed', failure_code = 'execution_exhausted', output_json = NULL WHERE run_id = ? AND node_id = 'finish'",
+    ).bind(runId),
+    DB.prepare(`
+      UPDATE run_events SET kind = 'step_failed',
+        detail_json = json_set(detail_json, '$.failureCode', 'execution_exhausted')
+      WHERE run_id = ? AND kind = 'step_succeeded'
+        AND step_run_id = (SELECT id FROM step_runs WHERE run_id = ? AND node_id = 'finish')
+    `).bind(runId, runId),
+    DB.prepare(`
+      UPDATE step_attempts SET status = 'retryable_failure', error_code = 'node_transient_failure'
+      WHERE run_id = ? AND step_run_id = (SELECT id FROM step_runs WHERE run_id = ? AND node_id = 'finish')
+    `).bind(runId, runId),
+  ]);
+  await page.reload();
+  await expect(details.getByRole("status")).toHaveText("Run failed");
+  const retryButton = details.getByRole("button", {
+    name: "Retry failed step",
+  });
+  const request = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/retry") && request.method() === "POST",
+  );
+  await retryButton.click();
+  const retry = await request;
+  await expect(details.getByRole("status")).toHaveText("Run succeeded", {
+    timeout: 20_000,
+  });
+  await expect(retryButton).toHaveCount(0);
+  await expect(details.getByText(/^Version /)).toHaveText(version ?? "");
+  expect(new URL(page.url()).searchParams.get("run")).toBe(runId);
+  const events = details.getByLabel("Run timeline");
+  await expect(
+    events.getByText(/Step manually retried · finish/),
+  ).toBeVisible();
+  await expect(events.getByText(/Step claimed · start/)).toHaveCount(1);
+  await expect(
+    details.getByLabel("Step results").getByRole("listitem"),
+  ).toHaveText([/constant.*"total": 42/s, /passthrough.*"total": 42/s]);
+  const headers = {
+    Cookie: `better-auth.session_token=${actor.cookie}`,
+    Origin: origin,
+    "Content-Type": "application/json",
+  };
+  const replayed = await server.fetch(new URL(retry.url()).pathname, {
+    method: "POST",
+    headers,
+    body: retry.postData(),
+  });
+  expect(replayed.status).toBe(202);
+  const second = await server.fetch(new URL(retry.url()).pathname, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ operationId: randomUUID() }),
+  });
+  expect(second.status).toBe(409);
 });
