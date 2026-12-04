@@ -1,0 +1,1557 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "bb20559a-cd0a-4dca-8110-9d94c43fd5ff",
+  "prevId": "49e98acb-befa-4f88-b7b6-c591b446e474",
+  "tables": {
+    "audit_events": {
+      "name": "audit_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resource_kind": {
+          "name": "resource_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail_json": {
+          "name": "detail_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurred_at_ms": {
+          "name": "occurred_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_audit_workspace_history": {
+          "name": "ix_audit_workspace_history",
+          "columns": [
+            "workspace_id",
+            "\"occurred_at_ms\" desc",
+            "\"id\" desc"
+          ],
+          "isUnique": false
+        },
+        "ix_audit_retention": {
+          "name": "ix_audit_retention",
+          "columns": [
+            "occurred_at_ms",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "uq_audit_events_operation": {
+          "name": "uq_audit_events_operation",
+          "columns": [
+            "workspace_id",
+            "operation_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_audit_events_workspace": {
+          "name": "fk_audit_events_workspace",
+          "tableFrom": "audit_events",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_audit_events_actor": {
+          "name": "ck_audit_events_actor",
+          "value": "(\"audit_events\".\"actor_kind\" in ('user', 'api_key') and \"audit_events\".\"actor_id\" is not null) or (\"audit_events\".\"actor_kind\" = 'system' and \"audit_events\".\"actor_id\" is null)"
+        },
+        "ck_audit_events_detail": {
+          "name": "ck_audit_events_detail",
+          "value": "json_valid(\"audit_events\".\"detail_json\")"
+        }
+      }
+    },
+    "memberships": {
+      "name": "memberships",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at_ms": {
+          "name": "updated_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_memberships_user_workspace": {
+          "name": "ix_memberships_user_workspace",
+          "columns": [
+            "user_id",
+            "workspace_id"
+          ],
+          "isUnique": false
+        },
+        "ix_memberships_workspace_role": {
+          "name": "ix_memberships_workspace_role",
+          "columns": [
+            "workspace_id",
+            "role"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "fk_memberships_workspace": {
+          "name": "fk_memberships_workspace",
+          "tableFrom": "memberships",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "fk_memberships_user": {
+          "name": "fk_memberships_user",
+          "tableFrom": "memberships",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pk_memberships": {
+          "columns": [
+            "workspace_id",
+            "user_id"
+          ],
+          "name": "pk_memberships"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_memberships_role": {
+          "name": "ck_memberships_role",
+          "value": "\"memberships\".\"role\" in ('owner', 'editor', 'viewer')"
+        }
+      }
+    },
+    "user": {
+      "name": "user",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "uq_user_email": {
+          "name": "uq_user_email",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "workflow_versions": {
+      "name": "workflow_versions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workflow_id": {
+          "name": "workflow_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_draft_revision": {
+          "name": "source_draft_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "graph_json": {
+          "name": "graph_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "published_by_user_id": {
+          "name": "published_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "published_at_ms": {
+          "name": "published_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_versions_prune_candidates": {
+          "name": "ix_versions_prune_candidates",
+          "columns": [
+            "published_at_ms",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "uq_workflow_versions_workspace_workflow_id": {
+          "name": "uq_workflow_versions_workspace_workflow_id",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "id"
+          ],
+          "isUnique": true
+        },
+        "uq_workflow_versions_number": {
+          "name": "uq_workflow_versions_number",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "version_number"
+          ],
+          "isUnique": true
+        },
+        "uq_workflow_versions_revision": {
+          "name": "uq_workflow_versions_revision",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "source_draft_revision"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_workflow_versions_workflow": {
+          "name": "fk_workflow_versions_workflow",
+          "tableFrom": "workflow_versions",
+          "tableTo": "workflows",
+          "columnsFrom": [
+            "workspace_id",
+            "workflow_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_workflow_versions_number": {
+          "name": "ck_workflow_versions_number",
+          "value": "\"workflow_versions\".\"version_number\" >= 1"
+        },
+        "ck_workflow_versions_revision": {
+          "name": "ck_workflow_versions_revision",
+          "value": "\"workflow_versions\".\"source_draft_revision\" >= 1"
+        },
+        "ck_workflow_versions_graph": {
+          "name": "ck_workflow_versions_graph",
+          "value": "json_valid(\"workflow_versions\".\"graph_json\")"
+        }
+      }
+    },
+    "workflows": {
+      "name": "workflows",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "draft_graph_json": {
+          "name": "draft_graph_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "draft_revision": {
+          "name": "draft_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "published_version_id": {
+          "name": "published_version_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at_ms": {
+          "name": "updated_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at_ms": {
+          "name": "archived_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "write_token": {
+          "name": "write_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_workflows_workspace_updated": {
+          "name": "ix_workflows_workspace_updated",
+          "columns": [
+            "workspace_id",
+            "\"updated_at_ms\" desc",
+            "\"id\" desc"
+          ],
+          "isUnique": false,
+          "where": "\"workflows\".\"archived_at_ms\" is null"
+        },
+        "uq_workflows_workspace_id": {
+          "name": "uq_workflows_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_workflows_workspace": {
+          "name": "fk_workflows_workspace",
+          "tableFrom": "workflows",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "fk_workflows_published_version": {
+          "name": "fk_workflows_published_version",
+          "tableFrom": "workflows",
+          "tableTo": "workflow_versions",
+          "columnsFrom": [
+            "workspace_id",
+            "id",
+            "published_version_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "workflow_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_workflows_name": {
+          "name": "ck_workflows_name",
+          "value": "length(trim(\"workflows\".\"name\")) > 0"
+        },
+        "ck_workflows_draft_revision": {
+          "name": "ck_workflows_draft_revision",
+          "value": "\"workflows\".\"draft_revision\" >= 1"
+        },
+        "ck_workflows_draft_graph": {
+          "name": "ck_workflows_draft_graph",
+          "value": "json_valid(\"workflows\".\"draft_graph_json\")"
+        }
+      }
+    },
+    "workspaces": {
+      "name": "workspaces",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at_ms": {
+          "name": "updated_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "write_token": {
+          "name": "write_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_workspaces_name": {
+          "name": "ck_workspaces_name",
+          "value": "length(trim(\"workspaces\".\"name\")) > 0"
+        }
+      }
+    },
+    "outbox": {
+      "name": "outbox",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "step_run_id": {
+          "name": "step_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "available_at_ms": {
+          "name": "available_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dispatch_token": {
+          "name": "dispatch_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "send_attempt_count": {
+          "name": "send_attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_error_code": {
+          "name": "last_error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "published_at_ms": {
+          "name": "published_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "superseded_at_ms": {
+          "name": "superseded_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_outbox_due": {
+          "name": "ix_outbox_due",
+          "columns": [
+            "available_at_ms",
+            "step_run_id",
+            "generation"
+          ],
+          "isUnique": false,
+          "where": "\"outbox\".\"published_at_ms\" is null and \"outbox\".\"superseded_at_ms\" is null"
+        }
+      },
+      "foreignKeys": {
+        "fk_outbox_step": {
+          "name": "fk_outbox_step",
+          "tableFrom": "outbox",
+          "tableTo": "step_runs",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id",
+            "step_run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "run_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pk_outbox": {
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "step_run_id",
+            "generation"
+          ],
+          "name": "pk_outbox"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_outbox_generation": {
+          "name": "ck_outbox_generation",
+          "value": "\"outbox\".\"generation\" >= 1"
+        },
+        "ck_outbox_send_count": {
+          "name": "ck_outbox_send_count",
+          "value": "\"outbox\".\"send_attempt_count\" >= 0"
+        },
+        "ck_outbox_dispatch": {
+          "name": "ck_outbox_dispatch",
+          "value": "\n      (\"outbox\".\"published_at_ms\" is null and \"outbox\".\"superseded_at_ms\" is null) or \"outbox\".\"dispatch_token\" is null\n    "
+        }
+      }
+    },
+    "run_events": {
+      "name": "run_events",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "step_run_id": {
+          "name": "step_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail_json": {
+          "name": "detail_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurred_at_ms": {
+          "name": "occurred_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_run_events_step": {
+          "name": "ix_run_events_step",
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "step_run_id",
+            "seq"
+          ],
+          "isUnique": false
+        },
+        "uq_run_events_operation": {
+          "name": "uq_run_events_operation",
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "operation_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_run_events_run": {
+          "name": "fk_run_events_run",
+          "tableFrom": "run_events",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        },
+        "fk_run_events_step": {
+          "name": "fk_run_events_step",
+          "tableFrom": "run_events",
+          "tableTo": "step_runs",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id",
+            "step_run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "run_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pk_run_events": {
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "seq"
+          ],
+          "name": "pk_run_events"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_run_events_seq": {
+          "name": "ck_run_events_seq",
+          "value": "\"run_events\".\"seq\" >= 1"
+        },
+        "ck_run_events_detail": {
+          "name": "ck_run_events_detail",
+          "value": "json_valid(\"run_events\".\"detail_json\")"
+        }
+      }
+    },
+    "runs": {
+      "name": "runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workflow_id": {
+          "name": "workflow_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workflow_version_id": {
+          "name": "workflow_version_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "trigger_kind": {
+          "name": "trigger_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'queued'"
+        },
+        "input_json": {
+          "name": "input_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accepted_at_ms": {
+          "name": "accepted_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at_ms": {
+          "name": "expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "first_started_at_ms": {
+          "name": "first_started_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "finished_at_ms": {
+          "name": "finished_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at_ms": {
+          "name": "updated_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "next_event_seq": {
+          "name": "next_event_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "manual_retry_used": {
+          "name": "manual_retry_used",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "write_token": {
+          "name": "write_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ix_runs_workspace_history": {
+          "name": "ix_runs_workspace_history",
+          "columns": [
+            "workspace_id",
+            "\"accepted_at_ms\" desc",
+            "\"id\" desc"
+          ],
+          "isUnique": false
+        },
+        "ix_runs_workflow_history": {
+          "name": "ix_runs_workflow_history",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "\"accepted_at_ms\" desc",
+            "\"id\" desc"
+          ],
+          "isUnique": false
+        },
+        "ix_runs_workflow_version": {
+          "name": "ix_runs_workflow_version",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "workflow_version_id"
+          ],
+          "isUnique": false
+        },
+        "ix_runs_finished": {
+          "name": "ix_runs_finished",
+          "columns": [
+            "finished_at_ms",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"runs\".\"finished_at_ms\" is not null"
+        },
+        "ix_runs_admitted": {
+          "name": "ix_runs_admitted",
+          "columns": [
+            "accepted_at_ms",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "ix_runs_active_deadline": {
+          "name": "ix_runs_active_deadline",
+          "columns": [
+            "expires_at_ms",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"runs\".\"status\" in ('queued', 'running', 'waiting_for_approval')"
+        },
+        "ix_runs_workspace_active": {
+          "name": "ix_runs_workspace_active",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"runs\".\"status\" in ('queued', 'running', 'waiting_for_approval')"
+        },
+        "uq_runs_workspace_id": {
+          "name": "uq_runs_workspace_id",
+          "columns": [
+            "workspace_id",
+            "id"
+          ],
+          "isUnique": true
+        },
+        "uq_runs_workspace_workflow_id": {
+          "name": "uq_runs_workspace_workflow_id",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_runs_version": {
+          "name": "fk_runs_version",
+          "tableFrom": "runs",
+          "tableTo": "workflow_versions",
+          "columnsFrom": [
+            "workspace_id",
+            "workflow_id",
+            "workflow_version_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "workflow_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_runs_trigger_kind": {
+          "name": "ck_runs_trigger_kind",
+          "value": "\"runs\".\"trigger_kind\" in ('manual', 'api', 'webhook', 'schedule')"
+        },
+        "ck_runs_status": {
+          "name": "ck_runs_status",
+          "value": "\"runs\".\"status\" in ('queued', 'running', 'waiting_for_approval') or \"runs\".\"status\" in ('succeeded', 'failed', 'rejected')"
+        },
+        "ck_runs_input": {
+          "name": "ck_runs_input",
+          "value": "json_valid(\"runs\".\"input_json\")"
+        },
+        "ck_runs_expiry": {
+          "name": "ck_runs_expiry",
+          "value": "\"runs\".\"expires_at_ms\" > \"runs\".\"accepted_at_ms\""
+        },
+        "ck_runs_started": {
+          "name": "ck_runs_started",
+          "value": "\"runs\".\"first_started_at_ms\" is null or \"runs\".\"first_started_at_ms\" >= \"runs\".\"accepted_at_ms\""
+        },
+        "ck_runs_finished": {
+          "name": "ck_runs_finished",
+          "value": "\n      (\"runs\".\"status\" in ('queued', 'running', 'waiting_for_approval')) = (\"runs\".\"finished_at_ms\" is null)\n      and (\"runs\".\"finished_at_ms\" is null or \"runs\".\"finished_at_ms\" >= coalesce(\"runs\".\"first_started_at_ms\", \"runs\".\"accepted_at_ms\"))\n    "
+        },
+        "ck_runs_event_seq": {
+          "name": "ck_runs_event_seq",
+          "value": "\"runs\".\"next_event_seq\" >= 1"
+        },
+        "ck_runs_manual_retry_used": {
+          "name": "ck_runs_manual_retry_used",
+          "value": "\"runs\".\"manual_retry_used\" in (0, 1)"
+        }
+      }
+    },
+    "step_runs": {
+      "name": "step_runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "node_id": {
+          "name": "node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "node_type": {
+          "name": "node_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'queued'"
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "ready_at_ms": {
+          "name": "ready_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "delivery_deadline_at_ms": {
+          "name": "delivery_deadline_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lease_expires_at_ms": {
+          "name": "lease_expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "retry_cycle_base": {
+          "name": "retry_cycle_base",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "unclaimed_recovery_count": {
+          "name": "unclaimed_recovery_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "output_json": {
+          "name": "output_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "failure_code": {
+          "name": "failure_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at_ms": {
+          "name": "created_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at_ms": {
+          "name": "updated_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at_ms": {
+          "name": "finished_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "write_token": {
+          "name": "write_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ux_steps_active_run": {
+          "name": "ux_steps_active_run",
+          "columns": [
+            "workspace_id",
+            "run_id"
+          ],
+          "isUnique": true,
+          "where": "\"step_runs\".\"status\" in ('queued', 'running', 'waiting_for_approval')"
+        },
+        "ix_steps_expired_leases": {
+          "name": "ix_steps_expired_leases",
+          "columns": [
+            "lease_expires_at_ms",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"step_runs\".\"status\" = 'running'"
+        },
+        "ix_steps_delivery_deadline": {
+          "name": "ix_steps_delivery_deadline",
+          "columns": [
+            "delivery_deadline_at_ms",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"step_runs\".\"status\" = 'queued' and \"step_runs\".\"delivery_deadline_at_ms\" is not null"
+        },
+        "uq_step_runs_run_id": {
+          "name": "uq_step_runs_run_id",
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "id"
+          ],
+          "isUnique": true
+        },
+        "uq_step_runs_node": {
+          "name": "uq_step_runs_node",
+          "columns": [
+            "workspace_id",
+            "run_id",
+            "node_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_step_runs_run": {
+          "name": "fk_step_runs_run",
+          "tableFrom": "step_runs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ck_step_runs_status": {
+          "name": "ck_step_runs_status",
+          "value": "\"step_runs\".\"status\" in ('queued', 'running', 'waiting_for_approval') or \"step_runs\".\"status\" in ('succeeded', 'failed', 'rejected')"
+        },
+        "ck_step_runs_generation": {
+          "name": "ck_step_runs_generation",
+          "value": "\"step_runs\".\"generation\" >= 1"
+        },
+        "ck_step_runs_counts": {
+          "name": "ck_step_runs_counts",
+          "value": "\"step_runs\".\"retry_cycle_base\" >= 0 and \"step_runs\".\"attempt_count\" >= \"step_runs\".\"retry_cycle_base\" and \"step_runs\".\"unclaimed_recovery_count\" >= 0"
+        },
+        "ck_step_runs_claim": {
+          "name": "ck_step_runs_claim",
+          "value": "\n      (\"step_runs\".\"status\" = 'running') = (\"step_runs\".\"claim_token\" is not null)\n      and (\"step_runs\".\"status\" = 'running') = (\"step_runs\".\"lease_expires_at_ms\" is not null)\n    "
+        },
+        "ck_step_runs_delivery": {
+          "name": "ck_step_runs_delivery",
+          "value": "\"step_runs\".\"status\" = 'queued' or \"step_runs\".\"delivery_deadline_at_ms\" is null"
+        },
+        "ck_step_runs_finished": {
+          "name": "ck_step_runs_finished",
+          "value": "\n      (\"step_runs\".\"status\" in ('queued', 'running', 'waiting_for_approval')) = (\"step_runs\".\"finished_at_ms\" is null)\n      and (\"step_runs\".\"finished_at_ms\" is null or \"step_runs\".\"finished_at_ms\" >= \"step_runs\".\"created_at_ms\")\n    "
+        },
+        "ck_step_runs_failure": {
+          "name": "ck_step_runs_failure",
+          "value": "\"step_runs\".\"status\" <> 'failed' or \"step_runs\".\"failure_code\" is not null"
+        },
+        "ck_step_runs_output": {
+          "name": "ck_step_runs_output",
+          "value": "\"step_runs\".\"output_json\" is null or json_valid(\"step_runs\".\"output_json\")"
+        }
+      }
+    },
+    "trigger_receipts": {
+      "name": "trigger_receipts",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workflow_id": {
+          "name": "workflow_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "trigger_namespace": {
+          "name": "trigger_namespace",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "trigger_key": {
+          "name": "trigger_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_fingerprint": {
+          "name": "request_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accepted_at_ms": {
+          "name": "accepted_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "uq_trigger_receipts_run": {
+          "name": "uq_trigger_receipts_run",
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "run_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "fk_trigger_receipts_run": {
+          "name": "fk_trigger_receipts_run",
+          "tableFrom": "trigger_receipts",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "workspace_id",
+            "workflow_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "workflow_id",
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "pk_trigger_receipts": {
+          "columns": [
+            "workspace_id",
+            "workflow_id",
+            "trigger_namespace",
+            "trigger_key"
+          ],
+          "name": "pk_trigger_receipts"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {
+      "ix_audit_workspace_history": {
+        "columns": {
+          "\"occurred_at_ms\" desc": {
+            "isExpression": true
+          },
+          "\"id\" desc": {
+            "isExpression": true
+          }
+        }
+      },
+      "ix_workflows_workspace_updated": {
+        "columns": {
+          "\"updated_at_ms\" desc": {
+            "isExpression": true
+          },
+          "\"id\" desc": {
+            "isExpression": true
+          }
+        }
+      },
+      "ix_runs_workspace_history": {
+        "columns": {
+          "\"accepted_at_ms\" desc": {
+            "isExpression": true
+          },
+          "\"id\" desc": {
+            "isExpression": true
+          }
+        }
+      },
+      "ix_runs_workflow_history": {
+        "columns": {
+          "\"accepted_at_ms\" desc": {
+            "isExpression": true
+          },
+          "\"id\" desc": {
+            "isExpression": true
+          }
+        }
+      }
+    }
+  }
+}
