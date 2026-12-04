@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, 'feat/**']
+    branches: [main, 'feat/**', 'codex/**']
 
 permissions:
   contents: read
@@ -19,8 +19,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm deploy:dry-run
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - run: pnpm audit --audit-level high
+      - name: Apply migrations to fresh local D1
+        run: pnpm db:migrate:local
+      - name: Check source, D1 contracts, and queue execution
+        run: pnpm check
+      - name: Dry-run both Worker deployments
+        run: pnpm deploy:dry-run
+      - name: Install Chromium and system dependencies
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Smoke-test the production build
+        run: pnpm test:e2e
+      - name: Audit dependencies
+        run: pnpm audit --audit-level high

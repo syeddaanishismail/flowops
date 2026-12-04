@@ -11,7 +11,7 @@
 | `database/migrations` | Shared D1 SQL migration history and Drizzle metadata. |
 | `database/test-fixtures` | SQL fixtures for local Workers tests. |
 | `tests/e2e` | Production-build browser smoke test. |
-| `.github/workflows/ci.yml` | Frozen install, lint, type checks, integration tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
+| `.github/workflows/ci.yml` | Frozen install, local D1 migrations, lint, type checks, D1 and queue tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
 The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Apply the shared migrations before running execution. The Execution Worker uses cron to publish due outbox jobs and dispatches again after settling steps.
 
@@ -55,6 +55,8 @@ Automatic retry persists a jittered delay and advances the dispatch generation. 
 Owners and editors can use the recovery repository from the local harness to request one audited retry of a run that exhausted a retry budget. The operation ID lets a repeat return the committed result. The retry preserves completed steps and checks active-run capacity in the same transaction.
 
 Run `pnpm --filter @flowops/app exec vitest run worker/recovery.test.ts worker/outbox.test.ts` for the local D1 contract tests, or `pnpm check` for the full suite and simulated queue replay.
+
+Follow the [Phase 2 local demo](phase-2-demo.md) to replay the release checks and inspect the expected outcomes for a successful run, a duplicate trigger, and recovery after interrupted delivery.
 
 ## Cloudflare setup
 
