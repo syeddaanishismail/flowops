@@ -6,8 +6,8 @@ import {
 import type {
   DraftRevision,
   WorkflowRepository,
-  WorkspaceActor,
 } from "./ports/workflow-repository";
+import type { WorkspaceActor } from "./workspace-actor";
 
 export type { WorkflowGraph } from "../domain/workflow-graph";
 export type {
@@ -15,8 +15,8 @@ export type {
   WorkflowDraft,
   WorkflowRepository,
   WorkflowVersion,
-  WorkspaceActor,
 } from "./ports/workflow-repository";
+export type { WorkspaceActor } from "./workspace-actor";
 
 export const workflowLimit = 20;
 export const workflowVersionLimit = 100;

@@ -4,6 +4,7 @@ import type { WorkspaceActor } from "@flowops/core/workflows";
 import { createD1WorkflowRepository } from "@flowops/persistence-d1/workflows";
 import { beforeAll, expect, it } from "vitest";
 import { applyApplicationMigrations } from "./testing/migrations";
+import { workspaceFixture } from "./testing/workspace";
 
 const workflows = createWorkflowService(createD1WorkflowRepository(env.DB));
 const graph = {
@@ -23,26 +24,6 @@ beforeAll(async () => {
   await applyApplicationMigrations(env.DB);
 });
 
-async function workspaceFixture() {
-  const workspaceId = crypto.randomUUID();
-  const userId = crypto.randomUUID();
-  const now = Date.now();
-
-  await env.DB.batch([
-    env.DB.prepare(
-      'INSERT INTO "user" (id, name, email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-    ).bind(userId, "Fixture Owner", `${userId}@example.test`, now, now),
-    env.DB.prepare(
-      "INSERT INTO workspaces (id, name, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)",
-    ).bind(workspaceId, "Fixture Workspace", now, now),
-    env.DB.prepare(
-      "INSERT INTO memberships (workspace_id, user_id, role, created_at_ms, updated_at_ms) VALUES (?, ?, 'owner', ?, ?)",
-    ).bind(workspaceId, userId, now, now),
-  ]);
-
-  return { workspaceId, userId };
-}
-
 async function draftFixture(actor: WorkspaceActor) {
   const created = await workflows.createDraft(actor, {
     name: "Example workflow",
@@ -61,7 +42,7 @@ async function savedDraftFixture(actor: WorkspaceActor) {
 }
 
 it("publishes an immutable snapshot of a saved draft", async () => {
-  const actor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
   const workflowId = await savedDraftFixture(actor);
 
   const published = await workflows.publish(actor, {
@@ -109,7 +90,7 @@ it("publishes an immutable snapshot of a saved draft", async () => {
 });
 
 it("rejects stale saves and publications without changing the draft", async () => {
-  const actor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
   const workflowId = await savedDraftFixture(actor);
 
   await expect(
@@ -126,8 +107,8 @@ it("rejects stale saves and publications without changing the draft", async () =
 });
 
 it("rejects cross-workspace and viewer mutations", async () => {
-  const actor = await workspaceFixture();
-  const outsider = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
+  const outsider = await workspaceFixture(env.DB);
   const workflowId = await savedDraftFixture(actor);
   const forgedScope = {
     workspaceId: actor.workspaceId,
@@ -164,8 +145,8 @@ it("rejects cross-workspace and viewer mutations", async () => {
 });
 
 it("enforces tenant and workflow scope on the published version foreign key", async () => {
-  const actor = await workspaceFixture();
-  const otherActor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
+  const otherActor = await workspaceFixture(env.DB);
   const workflowId = await draftFixture(actor);
   const otherWorkflowId = await savedDraftFixture(otherActor);
   const publication = await workflows.publish(otherActor, {
@@ -186,7 +167,7 @@ it("enforces tenant and workflow scope on the published version foreign key", as
 });
 
 it("resolves concurrent publications of one revision to one version and audit event", async () => {
-  const actor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
   const workflowId = await savedDraftFixture(actor);
   const results = await Promise.all([
     workflows.publish(actor, { workflowId, expectedRevision: 2 }),
@@ -209,7 +190,7 @@ it("resolves concurrent publications of one revision to one version and audit ev
 });
 
 it("rolls back the version and its pointer when the publication audit insert fails", async () => {
-  const actor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
   const workflowId = await savedDraftFixture(actor);
   await env.DB.prepare(`CREATE TRIGGER fail_publication_audit BEFORE INSERT ON audit_events
     WHEN NEW.action = 'workflow.published' BEGIN SELECT RAISE(ABORT, 'publication audit failed'); END`).run();
@@ -238,7 +219,7 @@ it("rolls back the version and its pointer when the publication audit insert fai
 });
 
 it("allows an incomplete graph to be saved but refuses to publish it", async () => {
-  const actor = await workspaceFixture();
+  const actor = await workspaceFixture(env.DB);
   const workflowId = await draftFixture(actor);
   const invalid = { ...graph, edges: [{ source: "first", target: "first" }] };
 

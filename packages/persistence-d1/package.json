@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./runs": "./src/run-repository.ts",
     "./workflows": "./src/workflow-repository.ts"
   },
   "scripts": {

@@ -43,6 +43,11 @@ export function parseDraftGraph(value: unknown): WorkflowGraph | null {
   return byteLength <= 32 * 1024 ? parsed.data : null;
 }
 
+export function findEntryNodes(graph: WorkflowGraph) {
+  const targets = new Set(graph.edges.map((edge) => edge.target));
+  return graph.nodes.filter((node) => !targets.has(node.id));
+}
+
 export function publicationError(graph: WorkflowGraph): string | null {
   const ids = new Set(graph.nodes.map((node) => node.id));
   if (ids.size !== graph.nodes.length)
@@ -52,17 +57,15 @@ export function publicationError(graph: WorkflowGraph): string | null {
   }
 
   const next = new Map<string, string>();
-  const targets = new Set<string>();
   for (const edge of graph.edges) {
     if (!ids.has(edge.source) || !ids.has(edge.target))
       return "Every edge must connect existing nodes.";
     if (next.has(edge.source))
       return "Each supported node can have one successor.";
     next.set(edge.source, edge.target);
-    targets.add(edge.target);
   }
 
-  const entries = graph.nodes.filter((node) => !targets.has(node.id));
+  const entries = findEntryNodes(graph);
   if (entries.length !== 1)
     return "The workflow must have exactly one entry node.";
 

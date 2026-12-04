@@ -1,9 +1,5 @@
 import type { WorkflowGraph } from "../../domain/workflow-graph";
-
-export interface WorkspaceActor {
-  workspaceId: string;
-  userId: string;
-}
+import type { WorkspaceActor } from "../workspace-actor";
 
 export interface WorkflowDraft {
   id: string;

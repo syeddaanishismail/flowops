@@ -8,6 +8,7 @@ import {
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { auditEvents, workflows, workflowVersions, workspaces } from "./schema";
+import { canEditWorkspace } from "./workspace-access";
 
 const draftColumns = {
   id: workflows.id,
@@ -26,20 +27,12 @@ const versionColumns = {
   publishedAt: workflowVersions.publishedAt,
 };
 
-function canEdit(actor: WorkspaceActor) {
-  return sql`exists (
-    select 1 from memberships
-    where workspace_id = ${actor.workspaceId} and user_id = ${actor.userId}
-      and role in ('owner', 'editor')
-  )`;
-}
-
 function editableDraft(actor: WorkspaceActor, workflowId: string) {
   return and(
     eq(workflows.id, workflowId),
     eq(workflows.workspaceId, actor.workspaceId),
     isNull(workflows.archivedAt),
-    canEdit(actor),
+    canEditWorkspace(actor),
   );
 }
 
@@ -122,7 +115,7 @@ export function createD1WorkflowRepository(
           .where(
             and(
               eq(workspaces.id, actor.workspaceId),
-              canEdit(actor),
+              canEditWorkspace(actor),
               sql`(select count(*) from workflows where workspace_id = ${actor.workspaceId}) < ${workflowLimit}`,
             ),
           ),
@@ -157,7 +150,7 @@ export function createD1WorkflowRepository(
         db
           .select({ id: workspaces.id })
           .from(workspaces)
-          .where(and(eq(workspaces.id, actor.workspaceId), canEdit(actor))),
+          .where(and(eq(workspaces.id, actor.workspaceId), canEditWorkspace(actor))),
       ]);
 
       if (draft) return { kind: "created", draft };

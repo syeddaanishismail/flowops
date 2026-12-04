@@ -34,6 +34,14 @@ The publishing suite seeds workspace actors in isolated D1 and calls the workflo
 
 Wrangler generates each Worker's binding declarations from its configuration during `pnpm typecheck`. Change the Wrangler configuration when a binding changes. Use ignored `.dev.vars` files for local secrets and Wrangler secrets for deployed Workers when those integrations are added. [Workers local development](https://developers.cloudflare.com/workers/local-development/multi-workers/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
+### Manual run admission contract
+
+The second migration adds runs, trigger receipts, logical steps, run events, and the outbox. Run `pnpm --filter @flowops/app exec vitest run worker/run-admission.test.ts` to exercise `startRun` using a published workflow and local workspace members.
+
+An owner or editor supplies a caller-generated idempotency key of at most 128 UTF-8 bytes and a JSON input of at most 32 KiB. Reusing the key for the same actor, workflow, and canonical JSON input returns the original run, including its pinned version. Reusing it with different input returns a conflict. A new run receives a 24-hour deadline and a generation-1 outbox row. The D1 batch checks quotas and commits the run, receipt, first step, event, and outbox row together. [D1 batch semantics](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+
+Phase 2D will dispatch the outbox, execute the step, and expose the run timeline to the local harness.
+
 ## Cloudflare setup
 
 Use a Cloudflare account on **Workers Free**. The repository starts with local resource identifiers. Before a hosted deployment, authenticate Wrangler and create one D1 database and the two queues in the same account.
