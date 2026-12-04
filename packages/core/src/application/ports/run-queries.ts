@@ -18,7 +18,24 @@ export interface RunDetails extends RunAdmission {
   status: ExecutionStatus;
   firstStartedAt: number | null;
   finishedAt: number | null;
+  retryEligible: boolean;
   steps: RunStepView[];
+}
+
+export interface RunSummary {
+  id: string;
+  workflowId: string;
+  workflowName: string;
+  versionNumber: number;
+  status: ExecutionStatus;
+  acceptedAt: number;
+}
+
+export type RunHistoryCursor = Pick<RunSummary, "acceptedAt" | "id">;
+
+export interface RunHistoryPage {
+  runs: RunSummary[];
+  nextCursor: RunHistoryCursor | null;
 }
 
 export interface RunEvent {
@@ -36,6 +53,10 @@ export interface RunEventPage {
 }
 
 export interface RunQueries {
+  listRuns(
+    actor: WorkspaceActor,
+    query: { before?: RunHistoryCursor; limit: number },
+  ): Promise<RunHistoryPage | null>;
   getRun(actor: WorkspaceActor, runId: string): Promise<RunDetails | null>;
   /** Supply the last sequence received to read newly appended events. */
   listEvents(

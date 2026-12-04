@@ -6,6 +6,7 @@ const graphNode = z.strictObject({
   type: z.string().min(1).max(64),
   configVersion: z.number().int().positive(),
   config: z.record(z.string(), z.json()),
+  position: z.strictObject({ x: z.number(), y: z.number() }).optional(),
 });
 const draftGraph = z.strictObject({
   schemaVersion: z.literal(1),

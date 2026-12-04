@@ -5,17 +5,20 @@ import {
   workflowLimit,
   workflowVersionLimit,
 } from "@flowops/core/workflows";
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { auditEvents, workflows, workflowVersions, workspaces } from "./schema";
-import { canEditWorkspace } from "./workspace-access";
+import { canEditWorkspace, canReadWorkspace } from "./workspace-access";
 
-const draftColumns = {
+const summaryColumns = {
   id: workflows.id,
   name: workflows.name,
+  publishedVersionId: workflows.publishedVersionId,
+};
+const draftColumns = {
+  ...summaryColumns,
   graph: workflows.graph,
   revision: workflows.revision,
-  publishedVersionId: workflows.publishedVersionId,
 };
 
 const versionColumns = {
@@ -96,6 +99,54 @@ export function createD1WorkflowRepository(
   }
 
   return {
+    async list(actor) {
+      const member = canReadWorkspace(actor);
+      const [[workspace], rows] = await db.batch([
+        db
+          .select({ id: workspaces.id })
+          .from(workspaces)
+          .where(and(eq(workspaces.id, actor.workspaceId), member)),
+        db
+          .select(summaryColumns)
+          .from(workflows)
+          .where(
+            and(
+              eq(workflows.workspaceId, actor.workspaceId),
+              isNull(workflows.archivedAt),
+              member,
+              or(
+                canEditWorkspace(actor),
+                isNotNull(workflows.publishedVersionId),
+              ),
+            ),
+          )
+          .orderBy(workflows.name, workflows.id)
+          .limit(workflowLimit),
+      ]);
+      return workspace ? rows : null;
+    },
+    async getPublished(actor, workflowId) {
+      const [published] = await db
+        .select(versionColumns)
+        .from(workflows)
+        .innerJoin(
+          workflowVersions,
+          and(
+            eq(workflowVersions.workspaceId, workflows.workspaceId),
+            eq(workflowVersions.workflowId, workflows.id),
+            eq(workflowVersions.id, workflows.publishedVersionId),
+          ),
+        )
+        .where(
+          and(
+            eq(workflows.id, workflowId),
+            eq(workflows.workspaceId, actor.workspaceId),
+            isNull(workflows.archivedAt),
+            canReadWorkspace(actor),
+          ),
+        );
+      return published ?? null;
+    },
     async getDraft(actor, workflowId) {
       const [draft] = await selectDraft(actor, workflowId);
       return draft ?? null;

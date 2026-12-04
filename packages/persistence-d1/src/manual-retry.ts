@@ -1,5 +1,8 @@
 import { executionPolicy } from "@flowops/core/execution-policy";
-import type { RecoveryRepository } from "@flowops/core/recovery";
+import {
+  manualRetryFailureCodes,
+  type RecoveryRepository,
+} from "@flowops/core/recovery";
 import { sql } from "drizzle-orm";
 import { nowMs } from "./clock";
 import { hasActiveRunCapacity } from "./run-capacity";
@@ -10,7 +13,11 @@ import {
 } from "./step-statements";
 import { canEditWorkspace } from "./workspace-access";
 
-const eligibleStep = sql`s.status = 'failed' and s.failure_code in ('execution_exhausted', 'delivery_exhausted', 'publish_exhausted')`;
+const retryCodes = sql.join(
+  manualRetryFailureCodes.map((code) => sql`${code}`),
+  sql`, `,
+);
+const eligibleStep = sql`s.status = 'failed' and s.failure_code in (${retryCodes})`;
 const eligibleRun = sql`r.status = 'failed' and r.expires_at_ms >= ${nowMs} + ${executionPolicy.minRunTimeRemainingMs}`;
 
 export function createManualRetry(

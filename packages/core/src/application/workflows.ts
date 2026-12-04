@@ -14,6 +14,7 @@ export type {
   DraftRevision,
   WorkflowDraft,
   WorkflowRepository,
+  WorkflowSummary,
   WorkflowVersion,
 } from "./ports/workflow-repository";
 export type { WorkspaceActor } from "./workspace-actor";
@@ -23,6 +24,9 @@ export const workflowVersionLimit = 100;
 
 export function createWorkflowService(repository: WorkflowRepository) {
   return {
+    list: (actor: WorkspaceActor) => repository.list(actor),
+    getPublished: (actor: WorkspaceActor, workflowId: string) =>
+      repository.getPublished(actor, workflowId),
     getDraft: (actor: WorkspaceActor, workflowId: string) =>
       repository.getDraft(actor, workflowId),
 

@@ -1,7 +1,10 @@
+import { executionPolicy } from "@flowops/core/execution-policy";
+import { manualRetryFailureCodes } from "@flowops/core/recovery";
 import type { RunQueries } from "@flowops/core/run-queries";
 import type { WorkspaceActor } from "@flowops/core/workflows";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { workflows, workflowVersions, workspaces } from "./schema";
 import { runEvents, runs, stepRuns } from "./schema/runs";
 import { canReadWorkspace } from "./workspace-access";
 
@@ -18,6 +21,69 @@ export function createD1RunQueries(
 ): RunQueries {
   const db = drizzle(binding);
   return {
+    async listRuns(actor, { before, limit }) {
+      if (
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > 50 ||
+        (before &&
+          (!Number.isSafeInteger(before.acceptedAt) || before.acceptedAt < 0))
+      ) {
+        throw new RangeError("Invalid run history cursor or page size");
+      }
+      const member = canReadWorkspace(actor);
+      const [[workspace], rows] = await db.batch([
+        db
+          .select({ id: workspaces.id })
+          .from(workspaces)
+          .where(and(eq(workspaces.id, actor.workspaceId), member)),
+        db
+          .select({
+            id: runs.id,
+            workflowId: runs.workflowId,
+            workflowName: workflows.name,
+            versionNumber: workflowVersions.number,
+            status: runs.status,
+            acceptedAt: runs.acceptedAt,
+          })
+          .from(runs)
+          .innerJoin(
+            workflows,
+            and(
+              eq(workflows.workspaceId, runs.workspaceId),
+              eq(workflows.id, runs.workflowId),
+            ),
+          )
+          .innerJoin(
+            workflowVersions,
+            and(
+              eq(workflowVersions.workspaceId, runs.workspaceId),
+              eq(workflowVersions.workflowId, runs.workflowId),
+              eq(workflowVersions.id, runs.workflowVersionId),
+            ),
+          )
+          .where(
+            and(
+              eq(runs.workspaceId, actor.workspaceId),
+              member,
+              before &&
+                sql`(${runs.acceptedAt}, ${runs.id}) < (${before.acceptedAt}, ${before.id})`,
+            ),
+          )
+          .orderBy(desc(runs.acceptedAt), desc(runs.id))
+          .limit(limit + 1),
+      ]);
+      if (!workspace) return null;
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        runs: page,
+        nextCursor:
+          rows.length > limit && last
+            ? { acceptedAt: last.acceptedAt, id: last.id }
+            : null,
+      };
+    },
     async getRun(actor, runId) {
       const scope = visibleRun(actor, runId);
       const [[run], steps] = await db.batch([
@@ -31,6 +97,7 @@ export function createD1RunQueries(
             expiresAt: runs.expiresAt,
             firstStartedAt: runs.firstStartedAt,
             finishedAt: runs.finishedAt,
+            manualRetryUsed: runs.manualRetryUsed,
           })
           .from(runs)
           .where(scope),
@@ -62,7 +129,18 @@ export function createD1RunQueries(
             stepRuns.id,
           ),
       ]);
-      return run ? { ...run, steps } : null;
+      if (!run) return null;
+      const { manualRetryUsed, ...details } = run;
+      const retryEligible =
+        run.status === "failed" &&
+        !manualRetryUsed &&
+        run.expiresAt >= Date.now() + executionPolicy.minRunTimeRemainingMs &&
+        steps.some(
+          (step) =>
+            step.status === "failed" &&
+            manualRetryFailureCodes.some((code) => code === step.failureCode),
+        );
+      return { ...details, steps, retryEligible };
     },
 
     async listEvents(actor, { runId, after = 0, limit = 50 }) {

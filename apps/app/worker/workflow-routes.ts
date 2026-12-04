@@ -21,12 +21,14 @@ const revision = z.int().positive();
 const graph = z.unknown().openapi({
   description: "Workflow graph with schemaVersion, nodes, and edges",
 });
-const draft = z.object({
+const workflow = z.object({
   id: z.uuid(),
   name: z.string(),
+  publishedVersionId: z.uuid().nullable(),
+});
+const draft = workflow.extend({
   graph,
   revision,
-  publishedVersionId: z.uuid().nullable(),
 });
 const version = z.object({
   id: z.uuid(),
@@ -37,6 +39,54 @@ const version = z.object({
   publishedAt: z.int(),
 });
 const stale = z.object({ error: z.string(), currentRevision: revision });
+
+workflowRoutes.openapi(
+  createRoute({
+    method: "get",
+    path: workflowsPath,
+    summary: "List workflows visible to this workspace member",
+    request: { params: params.pick({ workspaceId: true }) },
+    responses: {
+      ...readResponses,
+      200: jsonResponse(
+        "Visible workflows",
+        z.object({ workflows: z.array(workflow) }),
+      ),
+    },
+  }),
+  async (context) => {
+    const { workspaceId } = context.req.valid("param");
+    const { access, userId } = context.var;
+    const workflows = await access.workflows.list({ workspaceId, userId });
+    return workflows
+      ? context.json({ workflows }, 200)
+      : context.json({ error: "Workspace not found" }, 404);
+  },
+);
+
+workflowRoutes.openapi(
+  createRoute({
+    method: "get",
+    path: `${workflowPath}/published`,
+    summary: "Read the current published workflow version",
+    request: { params },
+    responses: {
+      ...readResponses,
+      200: jsonResponse("Published workflow version", version),
+    },
+  }),
+  async (context) => {
+    const { workspaceId, workflowId } = context.req.valid("param");
+    const { access, userId } = context.var;
+    const published = await access.workflows.getPublished(
+      { workspaceId, userId },
+      workflowId,
+    );
+    return published
+      ? context.json(published, 200)
+      : context.json({ error: "Published workflow not found" }, 404);
+  },
+);
 
 workflowRoutes.openapi(
   createRoute({

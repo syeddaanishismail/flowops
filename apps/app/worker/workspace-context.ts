@@ -1,3 +1,4 @@
+import type { RecoveryRepository } from "@flowops/core/recovery";
 import type { RunQueries } from "@flowops/core/run-queries";
 import type { createRunService } from "@flowops/core/runs";
 import type { createWorkflowService } from "@flowops/core/workflows";
@@ -11,7 +12,8 @@ export interface WorkspaceAccess {
   workflows: ReturnType<typeof createWorkflowService>;
   runs: ReturnType<typeof createRunService>;
   runQueries: RunQueries;
-  onRunAccepted(): void;
+  retryFailedStep: RecoveryRepository["retryFailedStep"];
+  dispatchOutbox(): void;
 }
 
 export type WorkspaceRoutes = {

@@ -3,6 +3,12 @@ import type { WorkspaceActor } from "./workspace-actor";
 
 export type RecoverySignal = "sweep" | "dead_letter";
 
+export const manualRetryFailureCodes = [
+  "execution_exhausted",
+  "delivery_exhausted",
+  "publish_exhausted",
+] as const;
+
 export interface RecoveryRepository {
   findDueWork(): Promise<{ expiredRuns: string[]; jobs: StepJob[] }>;
   expireRun(runId: string): Promise<boolean>;

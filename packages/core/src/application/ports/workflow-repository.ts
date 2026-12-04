@@ -1,12 +1,15 @@
 import type { WorkflowGraph } from "../../domain/workflow-graph";
 import type { WorkspaceActor } from "../workspace-actor";
 
-export interface WorkflowDraft {
+export interface WorkflowSummary {
   id: string;
   name: string;
+  publishedVersionId: string | null;
+}
+
+export interface WorkflowDraft extends WorkflowSummary {
   graph: WorkflowGraph;
   revision: number;
-  publishedVersionId: string | null;
 }
 
 export interface WorkflowVersion {
@@ -42,6 +45,11 @@ export type PublishResult =
   | NotFound;
 
 export interface WorkflowRepository {
+  list(actor: WorkspaceActor): Promise<WorkflowSummary[] | null>;
+  getPublished(
+    actor: WorkspaceActor,
+    workflowId: string,
+  ): Promise<WorkflowVersion | null>;
   getDraft(
     actor: WorkspaceActor,
     workflowId: string,

@@ -14,7 +14,8 @@ export const runRoutes = new OpenAPIHono<WorkspaceRoutes>({
   },
 });
 
-const runPath = "/{workspaceId}/runs/{runId}";
+const historyPath = "/{workspaceId}/runs";
+const runPath = `${historyPath}/{runId}` as const;
 const params = z.object({ workspaceId: z.uuid(), runId: z.uuid() });
 const admission = z.object({
   id: z.uuid(),
@@ -35,6 +36,7 @@ const details = admission.extend({
   status,
   firstStartedAt: z.int().nullable(),
   finishedAt: z.int().nullable(),
+  retryEligible: z.boolean(),
   steps: z.array(
     z.object({
       id: z.uuid(),
@@ -61,6 +63,60 @@ const events = z.object({
   hasMore: z.boolean(),
 });
 const queryInteger = z.string().regex(/^\d+$/).transform(Number);
+const cursor = z.object({ acceptedAt: z.int().nonnegative(), id: z.uuid() });
+
+runRoutes.openapi(
+  createRoute({
+    method: "get",
+    path: historyPath,
+    summary: "List runs in newest-first order for the workspace",
+    request: {
+      params: params.pick({ workspaceId: true }),
+      query: z.object({
+        before: z
+          .string()
+          .regex(/^\d+:[\da-f-]+$/i)
+          .optional(),
+        limit: queryInteger.pipe(z.int().min(1).max(50)).optional(),
+      }),
+    },
+    responses: {
+      ...readResponses,
+      200: jsonResponse(
+        "Run history page",
+        z.object({
+          runs: z.array(
+            z.object({
+              id: z.uuid(),
+              workflowId: z.uuid(),
+              workflowName: z.string(),
+              versionNumber: z.int().positive(),
+              status,
+              acceptedAt: z.int(),
+            }),
+          ),
+          nextCursor: cursor.nullable(),
+        }),
+      ),
+    },
+  }),
+  async (context) => {
+    const { workspaceId } = context.req.valid("param");
+    const { before, limit = 20 } = context.req.valid("query");
+    const { access, userId } = context.var;
+    const [acceptedAt, id] = before?.split(":") ?? [];
+    const parsed = cursor.safeParse({ acceptedAt: Number(acceptedAt), id });
+    if (before && !parsed.success)
+      return context.json({ error: "Invalid run history cursor" }, 400);
+    const page = await access.runQueries.listRuns(
+      { workspaceId, userId },
+      { before: parsed.data, limit },
+    );
+    return page
+      ? context.json(page, 200)
+      : context.json({ error: "Workspace not found" }, 404);
+  },
+);
 
 runRoutes.openapi(
   createRoute({
@@ -93,7 +149,7 @@ runRoutes.openapi(
     );
     switch (result.kind) {
       case "accepted":
-        access.onRunAccepted();
+        access.dispatchOutbox();
         return context.json(result.run, 202);
       case "replayed":
         return context.json(result.run, 202);
@@ -124,6 +180,68 @@ runRoutes.openapi(
         return context.json(
           { error: "Run input must be JSON and at most 32 KiB" },
           422,
+        );
+    }
+  },
+);
+
+runRoutes.openapi(
+  createRoute({
+    method: "post",
+    path: `${runPath}/retry`,
+    summary: "Retry an eligible failed step on its original run",
+    request: {
+      params,
+      body: jsonBody(z.strictObject({ operationId: z.uuid() })),
+    },
+    responses: {
+      ...writeResponses,
+      202: jsonResponse(
+        "Retry accepted or existing operation replayed",
+        z.object({ runId: z.uuid() }),
+      ),
+      409: jsonResponse(
+        "Run cannot be retried or operation ID is already in use",
+        error,
+      ),
+      429: jsonResponse("Active run quota reached", error),
+    },
+  }),
+  async (context) => {
+    const { workspaceId, runId } = context.req.valid("param");
+    const { operationId } = context.req.valid("json");
+    const { access, userId } = context.var;
+    const result = await access.retryFailedStep(
+      { workspaceId, userId },
+      { runId, operationId },
+    );
+    switch (result) {
+      case "retried":
+        access.dispatchOutbox();
+        return context.json({ runId }, 202);
+      case "replayed":
+        return context.json({ runId }, 202);
+      case "not_found":
+        return context.json({ error: "Run not found" }, 404);
+      case "not_eligible":
+        return context.json(
+          { error: "Run is no longer eligible for a retry" },
+          409,
+        );
+      case "retry_used":
+        return context.json(
+          { error: "This run has already used its manual retry" },
+          409,
+        );
+      case "operation_conflict":
+        return context.json(
+          { error: "Retry operation ID is already in use" },
+          409,
+        );
+      case "quota_exceeded":
+        return context.json(
+          { error: "Active run quota reached. Try again when a run finishes." },
+          429,
         );
     }
   },
