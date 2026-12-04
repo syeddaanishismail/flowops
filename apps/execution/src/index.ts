@@ -1,13 +1,58 @@
+import { createDispatcher } from "@flowops/core/dispatch";
+import { createStepExecutor, parseStepJob } from "@flowops/core/execution";
 import { createD1StorageHealth } from "@flowops/persistence-d1";
+import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
+import { createD1StepRepository } from "@flowops/persistence-d1/steps";
 import { checkScheduledReadiness } from "./scheduled";
+
+async function dispatchPending(env: ExecutionEnv) {
+  const dispatcher = createDispatcher(createD1OutboxRepository(env.DB), (job) =>
+    env.STEP_QUEUE.send(job),
+  );
+  const { unconfirmed } = await dispatcher.dispatchDue();
+  if (unconfirmed)
+    console.warn("FlowOps queue publications unconfirmed", { unconfirmed });
+}
 
 export default {
   async scheduled(controller, env) {
-    await checkScheduledReadiness(controller.cron, createD1StorageHealth(env.DB));
+    await checkScheduledReadiness(
+      controller.cron,
+      createD1StorageHealth(env.DB),
+    );
+    await dispatchPending(env);
   },
 
-  queue(batch) {
-    // Keep unexpected messages available for dead-lettering during foundation work.
-    batch.retryAll();
+  async queue(batch, env) {
+    const executor = createStepExecutor(createD1StepRepository(env.DB));
+    let committed = false;
+    for (const message of batch.messages) {
+      const job = parseStepJob(message.body);
+      if (!job) {
+        console.warn("FlowOps invalid step message", { messageId: message.id });
+        message.ack();
+        continue;
+      }
+      try {
+        const outcome = await executor.executeStep(job);
+        if (outcome === "retry") {
+          message.retry({ delaySeconds: 30 });
+        } else {
+          message.ack();
+          committed ||= outcome === "committed";
+        }
+      } catch {
+        console.warn("FlowOps step execution unconfirmed", job);
+        message.retry({ delaySeconds: 30 });
+      }
+    }
+
+    if (committed) {
+      try {
+        await dispatchPending(env);
+      } catch {
+        console.warn("FlowOps outbox sweep deferred to cron");
+      }
+    }
   },
 } satisfies ExportedHandler<ExecutionEnv>;

@@ -4,7 +4,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./outbox": "./src/outbox-repository.ts",
+    "./run-queries": "./src/run-queries.ts",
     "./runs": "./src/run-repository.ts",
+    "./steps": "./src/step-repository.ts",
     "./workflows": "./src/workflow-repository.ts"
   },
   "scripts": {

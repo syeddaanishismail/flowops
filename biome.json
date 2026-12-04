@@ -11,6 +11,7 @@
         "apps/execution/src/**",
         "!apps/app/worker/index.ts",
         "!apps/execution/src/index.ts",
+        "!apps/app/worker/testing/**",
         "!**/*.test.ts"
       ],
       "linter": {

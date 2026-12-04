@@ -5,7 +5,7 @@
 | Path | Purpose |
 | --- | --- |
 | `apps/app` | React and Tailwind shell, Hono API, and the App Worker's Wrangler configuration. |
-| `apps/execution` | Private Worker with scheduled readiness and queue entry points, plus its Wrangler configuration. |
+| `apps/execution` | Private Worker that publishes outbox jobs and executes queue deliveries. |
 | `packages/core` | Application interfaces, including `StorageHealth`. |
 | `packages/persistence-d1` | Drizzle D1 adapter, schema entry point, and Drizzle Kit configuration. |
 | `database/migrations` | Shared D1 SQL migration history and Drizzle metadata. |
@@ -13,7 +13,7 @@
 | `tests/e2e` | Production-build browser smoke test. |
 | `.github/workflows/ci.yml` | Frozen install, lint, type checks, integration tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
-The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. The first application migration creates the user identity reference, workspaces, memberships, workflow drafts, immutable versions, and audit events. A queue delivery to the foundation handler is retried and can reach the dead-letter queue. Send workflow jobs when the execution handlers are in place.
+The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Apply the shared migrations before running execution. The Execution Worker uses cron to publish due outbox jobs and dispatches again after settling steps.
 
 ## Local configuration
 
@@ -40,7 +40,13 @@ The second migration adds runs, trigger receipts, logical steps, run events, and
 
 An owner or editor supplies a caller-generated idempotency key of at most 128 UTF-8 bytes and a JSON input of at most 32 KiB. Reusing the key for the same actor, workflow, and canonical JSON input returns the original run, including its pinned version. Reusing it with different input returns a conflict. A new run receives a 24-hour deadline and a generation-1 outbox row. The D1 batch checks quotas and commits the run, receipt, first step, event, and outbox row together. [D1 batch semantics](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
 
-Phase 2D will dispatch the outbox, execute the step, and expose the run timeline to the local harness.
+### Queue execution contract
+
+Run `pnpm build` and then `pnpm test:queue` to exercise the built Execution Worker through a simulated Cloudflare queue. The test uses isolated D1 and a workspace fixture, then reads the persisted run and timeline through the workspace-scoped query interface. `pnpm check` runs this test after building. [Workers Vitest configuration](https://developers.cloudflare.com/workers/testing/vitest-integration/configuration/)
+
+The test publishes a `constant` → `passthrough` workflow and verifies both steps produce the same output. Its timeline contains `run_accepted` followed by one `step_claimed` and one `step_succeeded` for each step. Queue messages carry the step ID and generation. Busy or uncertain deliveries are retried. An unconfirmed publication can reuse the generation after its dispatch lease expires. [Cloudflare queue acknowledgement and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/#explicit-acknowledgement-and-retries)
+
+Phase 2E will add execution recovery, retry backoff, and expiry transitions.
 
 ## Cloudflare setup
 

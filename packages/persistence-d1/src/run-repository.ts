@@ -2,6 +2,7 @@ import { type RunRepository, runAdmissionPolicy } from "@flowops/core/runs";
 import type { WorkspaceActor } from "@flowops/core/workflows";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { nowMs } from "./clock";
 import { workflows, workflowVersions } from "./schema";
 import {
   activeStatus,
@@ -21,8 +22,6 @@ function workflowScope(actor: WorkspaceActor, workflowId: string) {
   );
 }
 
-// SQLite's 'now' is constant throughout the guarded insert statement.
-const nowMs = sql`cast(round(unixepoch('now', 'subsec') * 1000) as integer)`;
 const utcDayStart = sql`unixepoch('now', 'start of day') * 1000`;
 const utcDayEnd = sql`unixepoch('now', 'start of day', '+1 day') * 1000`;
 

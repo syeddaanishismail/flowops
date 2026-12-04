@@ -9,6 +9,7 @@
     "cf:types": "wrangler types --env-interface AppEnv",
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json",
     "test": "vitest run",
+    "test:queue": "vitest run --config vitest.queue.config.ts",
     "deploy:dry-run": "wrangler deploy --dry-run && wrangler deploy --dry-run --config dist/flowops_execution/wrangler.json"
   },
   "dependencies": {

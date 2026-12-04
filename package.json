@@ -9,8 +9,9 @@
     "lint": "biome lint apps packages tests playwright.config.ts",
     "typecheck": "pnpm -r cf:types && pnpm -r typecheck",
     "test": "pnpm --filter @flowops/app test",
+    "test:queue": "pnpm --filter @flowops/app test:queue",
     "test:e2e": "playwright test",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:queue",
     "deploy:dry-run": "pnpm --filter @flowops/app deploy:dry-run",
     "db:generate": "pnpm --filter @flowops/persistence-d1 db:generate",
     "db:migrate:local": "pnpm --filter @flowops/app exec wrangler d1 migrations apply DB --local"

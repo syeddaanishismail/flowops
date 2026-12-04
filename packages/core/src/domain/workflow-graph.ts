@@ -14,6 +14,7 @@ const draftGraph = z.strictObject({
 });
 
 export type WorkflowGraph = z.infer<typeof draftGraph>;
+export type JsonValue = z.infer<ReturnType<typeof z.json>>;
 export const emptyGraph: WorkflowGraph = {
   schemaVersion: 1,
   nodes: [],
@@ -32,6 +33,10 @@ const publishableNode = z.discriminatedUnion("type", [
     config: z.strictObject({}),
   }),
 ]);
+
+export function parseExecutableNode(value: unknown) {
+  return publishableNode.safeParse(value);
+}
 
 export function parseDraftGraph(value: unknown): WorkflowGraph | null {
   const parsed = draftGraph.safeParse(value);
@@ -52,7 +57,7 @@ export function publicationError(graph: WorkflowGraph): string | null {
   const ids = new Set(graph.nodes.map((node) => node.id));
   if (ids.size !== graph.nodes.length)
     return "Node identifiers must be unique.";
-  if (!graph.nodes.every((node) => publishableNode.safeParse(node).success)) {
+  if (!graph.nodes.every((node) => parseExecutableNode(node).success)) {
     return "Every node must have a supported type, configuration version, and configuration.";
   }
 

@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./dispatch": "./src/application/dispatch.ts",
+    "./execution": "./src/application/execution.ts",
+    "./run-queries": "./src/application/ports/run-queries.ts",
     "./runs": "./src/application/runs.ts",
     "./storage-health": "./src/application/ports/storage-health.ts",
     "./workflows": "./src/application/workflows.ts"

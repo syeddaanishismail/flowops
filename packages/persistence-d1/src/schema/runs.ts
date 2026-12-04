@@ -1,3 +1,4 @@
+import type { JsonValue } from "@flowops/core/execution";
 import { sql, type SQLWrapper } from "drizzle-orm";
 import {
   check,
@@ -38,7 +39,7 @@ export const runs = sqliteTable(
     status: text("status", { enum: executionStatuses })
       .notNull()
       .default("queued"),
-    input: text("input_json", { mode: "json" }).notNull(),
+    input: text("input_json", { mode: "json" }).$type<JsonValue>().notNull(),
     acceptedAt: integer("accepted_at_ms").notNull(),
     expiresAt: integer("expires_at_ms").notNull(),
     firstStartedAt: integer("first_started_at_ms"),
@@ -177,7 +178,7 @@ export const stepRuns = sqliteTable(
     unclaimedRecoveryCount: integer("unclaimed_recovery_count")
       .notNull()
       .default(0),
-    output: text("output_json", { mode: "json" }),
+    output: text("output_json", { mode: "json" }).$type<JsonValue>(),
     failureCode: text("failure_code"),
     createdAt: integer("created_at_ms").notNull(),
     updatedAt: integer("updated_at_ms").notNull(),
@@ -256,7 +257,7 @@ export const runEvents = sqliteTable(
     stepRunId: text("step_run_id"),
     kind: text("kind").notNull(),
     operationId: text("operation_id"),
-    detail: text("detail_json", { mode: "json" }).notNull(),
+    detail: text("detail_json", { mode: "json" }).$type<JsonValue>().notNull(),
     occurredAt: integer("occurred_at_ms").notNull(),
   },
   (table) => [
