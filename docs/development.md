@@ -10,7 +10,7 @@
 | `packages/persistence-d1` | Drizzle D1 adapter, schema entry point, and Drizzle Kit configuration. |
 | `database/migrations` | Shared D1 SQL migration history and Drizzle metadata. |
 | `database/test-fixtures` | SQL fixtures for local Workers tests. |
-| `tests/e2e` | Production-build browser smoke test. |
+| `tests/e2e` | Browser and authenticated HTTP checks against the built Workers. |
 | `.github/workflows/ci.yml` | Frozen install, local D1 migrations, lint, type checks, D1 and queue tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
 The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Apply the shared migrations before running execution. The Execution Worker uses cron to publish due outbox jobs and dispatches again after settling steps.
@@ -45,9 +45,29 @@ The [auth migration](../database/migrations/0003_github_auth.sql) adds sessions,
 
 Run `pnpm --filter @flowops/app exec vitest run worker/auth.test.ts worker/workspaces.test.ts` to verify the callback with simulated GitHub responses and inspect the behavior against local D1. Use real OAuth credentials for a live sign-in check. For hosted sign-in, use the deployed HTTPS origin and its matching GitHub callback URL, and store the secret values as App Worker secrets. [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
+### Manual workflow demo
+
+After signing in, select a workspace where you are an owner or editor. Choose **Save sample draft**, **Publish workflow**, and **Run workflow**. The `constant` and `passthrough` steps each return `{"total":42}`. The run page reads the pinned version ID, step outputs, and ordered events from D1. Its URL reopens the run for current workspace members.
+
+The workspace API below requires a session. Writes also require the configured app origin and an owner or editor membership. Run details and events are available to current viewers as well.
+
+| Method | Path under `/api/workspaces/{workspaceId}` | Purpose |
+| --- | --- | --- |
+| POST | `/workflows` | Create a named draft. |
+| GET | `/workflows/{workflowId}/draft` | Read the editable draft and its revision. |
+| PUT | `/workflows/{workflowId}/draft` | Save a graph against its expected revision. |
+| POST | `/workflows/{workflowId}/publish` | Publish an immutable version for a draft revision. |
+| POST | `/workflows/{workflowId}/runs` | Start a manual run with an `Idempotency-Key` and JSON input. |
+| GET | `/runs/{runId}` | Read persisted run status and step outputs. |
+| GET | `/runs/{runId}/events` | Read ascending event sequences with optional `after` and `limit` parameters. |
+
+After accepting a manual run, the App Worker attempts outbox dispatch in the background. The Execution Worker consumes the message and dispatches subsequent steps. Its scheduled sweep recovers eligible outbox rows after publication failures. The browser polls the run and reads new events after its last cursor until the run finishes. [Workers `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)
+
+Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts` to verify the sample through Chromium, the built Workers, D1, and queues. The test seeds a signed session in an isolated local harness, so it can run before live GitHub OAuth is configured. [Wrangler integration test harness](https://developers.cloudflare.com/workers/wrangler/api/#createtestharness)
+
 ### Workflow publishing contract
 
-The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration. Phase 3B connects the workflow operations to the signed-in browser.
+The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration.
 
 Wrangler generates each Worker's binding declarations from its configuration during `pnpm typecheck`. Change the Wrangler configuration when a binding changes. Use ignored `.dev.vars` files for local secrets and Wrangler secrets for deployed Workers when those integrations are added. [Workers local development](https://developers.cloudflare.com/workers/local-development/multi-workers/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 

@@ -8,6 +8,8 @@ FlowOps is a multi-tenant workflow automation platform. Workspace members can bu
 
 The design uses one TypeScript repository, two Cloudflare Workers, one D1 database, and two queues. D1 stores the authoritative run state. A transactional outbox records intent to publish work alongside each run or step transition. Cloudflare Queues delivers work to the runner, and a cron sweep recovers work whose delivery or execution stalls. This keeps the public API responsive and lets the demo show how a run survives an interrupted worker.
 
+Phase 3B adds authenticated draft save, publication, and manual runs to the browser. The App Worker attempts outbox dispatch after run admission. The Execution Worker runs the steps and recovers eligible outbox entries. The browser reads persisted step outputs and run events. [Manual workflow demo](development.md#manual-workflow-demo)
+
 ## Final technology stack
 
 | Layer | Technology and role |

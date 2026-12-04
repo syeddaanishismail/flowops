@@ -1,6 +1,7 @@
 import { type Workspace, workspaceNameLimit } from "@flowops/core/workspaces";
 import { createAuthClient } from "better-auth/react";
 import { type FormEvent, useEffect, useState } from "react";
+import { ManualWorkflow } from "./manual-workflow";
 
 const auth = createAuthClient();
 const button =
@@ -102,6 +103,9 @@ export function WorkspaceAccess() {
 
 function Workspaces() {
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  const [selectedId, setSelectedId] = useState(() =>
+    new URLSearchParams(window.location.search).get("workspace"),
+  );
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [hasLoadError, setHasLoadError] = useState(false);
@@ -183,22 +187,38 @@ function Workspaces() {
       </form>
     );
   }
+  const selected =
+    workspaces.find(({ id }) => id === selectedId) ?? workspaces[0];
   return (
-    <div>
-      <h2 className="text-lg font-semibold">Workspaces</h2>
-      <ul className="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
-        {workspaces.map((workspace) => (
-          <li
-            key={workspace.id}
-            className="flex items-center justify-between gap-3 px-4 py-3"
-          >
-            <span className="font-medium">{workspace.name}</span>
-            <span className="text-sm capitalize text-slate-600">
-              {workspace.role}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold">Workspaces</h2>
+        <ul className="mt-2 divide-y divide-slate-200 rounded-md border border-slate-200">
+          {workspaces.map((workspace) => (
+            <li key={workspace.id}>
+              <button
+                type="button"
+                aria-pressed={workspace.id === selected.id}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 aria-pressed:bg-slate-100"
+                onClick={() => {
+                  if (workspace.id === selected.id) return;
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("workspace", workspace.id);
+                  url.searchParams.delete("run");
+                  window.history.replaceState(null, "", url);
+                  setSelectedId(workspace.id);
+                }}
+              >
+                <span className="font-medium">{workspace.name}</span>
+                <span className="text-sm capitalize text-slate-600">
+                  {workspace.role}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ManualWorkflow key={selected.id} workspace={selected} />
     </div>
   );
 }
