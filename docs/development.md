@@ -13,7 +13,7 @@
 | `tests/e2e` | Production-build browser smoke test. |
 | `.github/workflows/ci.yml` | Frozen install, lint, type checks, integration tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
-The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Phase 2B introduces the first application tables. A queue delivery to the foundation handler is retried and can reach the dead-letter queue. Send workflow jobs when the execution handlers are in place.
+The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. The first application migration creates the user identity reference, workspaces, memberships, workflow drafts, immutable versions, and audit events. A queue delivery to the foundation handler is retried and can reach the dead-letter queue. Send workflow jobs when the execution handlers are in place.
 
 ## Local configuration
 
@@ -27,6 +27,10 @@ pnpm db:migrate:local
 ```
 
 Commit the generated SQL files and Drizzle metadata together. The Workers integration suite applies the same migration files to isolated D1 storage. The Phase 2A migration probe uses a separate test fixture directory and never enters the shared migration history.
+
+### Workflow publishing contract
+
+The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration. Authenticated HTTP routes and GitHub sign-in come with the app integration. When adding Better Auth, reconcile its generated `user` schema with the initial identity migration and preserve the user IDs referenced by memberships.
 
 Wrangler generates each Worker's binding declarations from its configuration during `pnpm typecheck`. Change the Wrangler configuration when a binding changes. Use ignored `.dev.vars` files for local secrets and Wrangler secrets for deployed Workers when those integrations are added. [Workers local development](https://developers.cloudflare.com/workers/local-development/multi-workers/) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
