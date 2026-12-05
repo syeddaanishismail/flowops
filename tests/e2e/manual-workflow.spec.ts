@@ -1,13 +1,28 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createTestHarness } from "wrangler";
+import { createTestHarness, type Unstable_RawConfig } from "wrangler";
 import { workspaceFixture } from "../../apps/app/worker/testing/workspace";
 
 const secret = "flowops-local-browser-test-secret-with-no-deployed-use";
 const appConfig = "./apps/app/dist/flowops_app/wrangler.json";
 const executionConfig = "./apps/app/dist/flowops_execution/wrangler.json";
+const execution = JSON.parse(
+  readFileSync(executionConfig, "utf8"),
+) as Unstable_RawConfig;
+const executionRoot = dirname(resolve(executionConfig));
+// Workers AI starts a remote proxy in the harness. Run the same bundle with the offline sample extractor.
+const localExecution = {
+  config: {
+    ...execution,
+    main: resolve(executionRoot, "index.js"),
+    ai: undefined,
+    vars: { ...execution.vars, FLOWOPS_INVOICE_AI: "sample" },
+  },
+};
 const server = createTestHarness({
-  workers: [{ configPath: appConfig }, { configPath: executionConfig }],
+  workers: [{ configPath: appConfig }, localExecution],
 });
 let origin: string;
 
@@ -25,10 +40,142 @@ test.beforeAll(async () => {
           FLOWOPS_WEBHOOK_ENCRYPTION_KEY: "ab".repeat(32),
         },
       },
-      { configPath: executionConfig },
+      localExecution,
     ],
   });
   await server.getWorker().applyD1Migrations("DB");
+});
+
+test("saves one invoice from duplicate signed deliveries and resumes the original run after approval", async ({
+  page,
+}) => {
+  const actor = await signedInWorkspace();
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: actor.cookie,
+      url: origin,
+      httpOnly: true,
+    },
+  ]);
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Save invoice sample" }).click();
+  await page.getByRole("button", { name: "Publish workflow" }).click();
+  await expect(
+    page.getByText("Published version 1", { exact: true }),
+  ).toBeVisible();
+  const workflow = new URL(page.url()).searchParams.get("workflow");
+  const workspace = `/api/workspaces/${actor.workspaceId}`;
+  const headers = {
+    Cookie: `better-auth.session_token=${actor.cookie}`,
+    "Content-Type": "application/json",
+    Origin: origin,
+  };
+  const response = await server.fetch(
+    `${workspace}/workflows/${workflow}/triggers/webhook`,
+    {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ expectedRevision: 0 }),
+    },
+  );
+  expect(response.status).toBe(200);
+  const { id, secret: signingSecret } = (await response.json()) as {
+    id: string;
+    secret: string;
+  };
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const delivery = "invoice-e2e";
+  const body = JSON.stringify({
+    invoiceText:
+      "Invoice INV-DEMO-001\nVendor: Northwind Office\nDate: 2026-12-04\nTotal: USD 1,250.00",
+  });
+  const signature = createHmac("sha256", signingSecret)
+    .update(`${timestamp}.${delivery}.${body}`)
+    .digest("hex");
+  const send = () =>
+    server.fetch(`/hooks/${id}`, {
+      method: "POST",
+      body,
+      headers: {
+        "Content-Type": "application/json",
+        "X-FlowOps-Timestamp": timestamp,
+        "X-FlowOps-Delivery": delivery,
+        "X-FlowOps-Signature": `v1=${signature}`,
+      },
+    });
+  const [first, duplicate] = await Promise.all([send(), send()]);
+  expect(first.status).toBe(202);
+  expect(duplicate.status).toBe(202);
+  const accepted = (await first.json()) as { id: string };
+  expect(await duplicate.json()).toEqual(accepted);
+  await page.getByRole("button", { name: "Refresh runs" }).click();
+  const history = page.getByRole("region", { name: "Run history" });
+  await expect(
+    history.getByRole("link", { name: "Invoice sample" }),
+  ).toHaveCount(1);
+  await history.getByRole("link", { name: "Invoice sample" }).click();
+  const run = page.getByRole("region", { name: "Run details" });
+  await expect(run.getByRole("status")).toHaveText("Run waiting for approval", {
+    timeout: 20_000,
+  });
+  const runId = accepted.id;
+  await page.reload();
+  const invoices = run.getByRole("region", { name: "Invoices" });
+  await expect(
+    invoices.getByText("INV-DEMO-001", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    invoices.getByText("Northwind Office", { exact: true }),
+  ).toBeVisible();
+  const viewer = await signedInWorkspace();
+  const { DB } = await server.getWorker().getEnv();
+  const now = Date.now();
+  await DB.prepare(
+    "INSERT INTO memberships (workspace_id, user_id, role, created_at_ms, updated_at_ms) VALUES (?, ?, 'viewer', ?, ?)",
+  )
+    .bind(actor.workspaceId, viewer.userId, now, now)
+    .run();
+  const viewerHeaders = {
+    ...headers,
+    Cookie: `better-auth.session_token=${viewer.cookie}`,
+  };
+  const runPath = `${workspace}/runs/${runId}`;
+  const visible = await server.fetch(runPath, { headers: viewerHeaders });
+  expect(visible.status).toBe(200);
+  const snapshot = (await visible.json()) as { approvals: [{ id: string }] };
+  const decisionPath = `${runPath}/approvals/${snapshot.approvals[0].id}/decision`;
+  const denied = await server.fetch(decisionPath, {
+    method: "POST",
+    headers: viewerHeaders,
+    body: JSON.stringify({ decision: "approved", operationId: randomUUID() }),
+  });
+  expect(denied.status).toBe(404);
+  const submitted = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && request.url().endsWith("/decision"),
+  );
+  await run.getByRole("button", { name: "Approve invoice" }).click();
+  const decision = (await submitted).postData();
+  await expect(run.getByRole("status")).toHaveText("Run succeeded", {
+    timeout: 20_000,
+  });
+  expect(new URL(page.url()).searchParams.get("run")).toBe(runId);
+  await expect(invoices.getByText("INV-DEMO-001", { exact: true })).toHaveCount(
+    1,
+  );
+  await expect(
+    run.getByLabel("Run timeline").getByText(/Approval approved/),
+  ).toBeVisible();
+  await expect(
+    run.getByLabel("Step results").getByRole("listitem").last(),
+  ).toContainText("passthrough · succeeded");
+  const replay = await server.fetch(decisionPath, {
+    method: "POST",
+    headers,
+    body: decision,
+  });
+  expect(replay.status).toBe(200);
 });
 
 test.afterAll(() => server.close());

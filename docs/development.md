@@ -123,6 +123,29 @@ The owner API groups settings under `/api/workspaces/{workspaceId}/workflows/{wo
 
 Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts -g 'duplicate signed webhook|coalesces missed'` to exercise the triggers locally. The tests use a synthetic key, simulated Cron invocations, and the real local queue consumer.
 
+### Invoice demo and approvals
+
+Apply migration `0005_invoice_approvals.sql` with `pnpm db:migrate:local`. The Execution Worker defaults to `FLOWOPS_INVOICE_AI=sample`, which extracts fields from the built-in invoice text locally.
+
+Choose **Save invoice sample** in the workspace, then publish and run it. The input editor provides the sample text as `{"invoiceText":"..."}`. Signed webhooks accept the same JSON input. The sample extracts the invoice fields, validates them, saves one invoice, checks whether it needs review, and continues to a final step after approval.
+
+| Node | Behavior |
+| --- | --- |
+| `extract_invoice` | Reads up to 4,096 UTF-8 bytes of invoice text and requests structured extraction. Publish at most one extraction node per workflow. |
+| `validate_invoice` | Requires an invoice number, vendor, supported currency, and a nonnegative safe integer total in minor units. A supplied date must use `YYYY-MM-DD`. |
+| `store_invoice` | Saves the validated fields in D1 with a unique originating step. |
+| `review_invoice` | Opens a request when the amount meets the configured threshold or the currency differs from the configured review currency. The sample uses USD 1,000.00. |
+
+The demo supports USD, EUR, GBP, and AED. Amounts use hundredths of the input currency. Use synthetic invoice text in the portfolio demo.
+
+Run details display saved invoices and approval requests. Owners and editors can approve or reject. Viewers can read the records. Approval resumes the original run on its pinned workflow version. Rejection ends the run and preserves the invoice already written by the preceding step. Open approvals expire after 12 hours or at the original run deadline, whichever comes first.
+
+The decision endpoint is `POST /api/workspaces/{workspaceId}/runs/{runId}/approvals/{approvalId}/decision`, with `decision` set to `approved` or `rejected` and a UUID `operationId`. Reuse the operation ID with the same decision after a lost response. The D1 transaction records the decision, audit event, and next outbox entry together.
+
+To enable live extraction, set the deployed Execution Worker's `FLOWOPS_INVOICE_AI` variable to `workers-ai` on Workers Free. The `AI` binding runs `@cf/meta/llama-3.3-70b-instruct-fp8-fast` in JSON mode, with a 256-token response cap and a 20-second local timeout. Zod validates the returned fields. [Workers AI model](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/) · [Workers AI Free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+Run `pnpm build` and `pnpm test:e2e manual-workflow.spec.ts -g 'saves one invoice'` to verify duplicate signed deliveries and approval in Chromium. Run `pnpm --filter @flowops/app exec vitest run worker/invoice-approvals.test.ts` for validation, rejection, rollback, and expiry. Both use local D1 and deterministic extraction. [Testing Workers AI offline](https://developers.cloudflare.com/workers/testing/vitest-integration/#offline-and-local-binding-support)
+
 ### Workflow publishing contract
 
 The publishing suite seeds workspace actors in isolated D1 and calls the workflow application interface. Run it with `pnpm --filter @flowops/app exec vitest run worker/workflow-publishing.test.ts`. Drafts can be incomplete. Publishing accepts the initial linear graph of `constant` and `passthrough` nodes after validating its structure and configuration.

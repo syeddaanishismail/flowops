@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { readJson, sendJson } from "./api";
+import { InvoiceReview } from "./invoice-review";
 
 function statusText(status: string) {
   return status.replaceAll("_", " ");
@@ -255,6 +256,21 @@ export function RunTimeline({
             Reload run details
           </button>
         </div>
+      )}
+      {run && (run.invoices.length > 0 || run.approvals.length > 0) && (
+        <InvoiceReview
+          invoices={run.invoices}
+          approvals={run.approvals}
+          canEdit={canEdit}
+          path={path}
+          refresh={async () => {
+            await timeline.refetch();
+            void client.invalidateQueries({
+              queryKey: [historyPath],
+              exact: true,
+            });
+          }}
+        />
       )}
       {run && (
         <div className="grid gap-4 md:grid-cols-2">

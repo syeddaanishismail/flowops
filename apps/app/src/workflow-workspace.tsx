@@ -1,3 +1,4 @@
+import { sampleInvoiceText } from "@flowops/core/invoices";
 import type { RunAdmission } from "@flowops/core/runs";
 import type {
   WorkflowDraft,
@@ -35,6 +36,33 @@ const sample: WorkflowGraph = {
   edges: [{ source: "start", target: "finish" }],
 };
 
+const invoiceSample: WorkflowGraph = {
+  schemaVersion: 1,
+  nodes: [
+    { id: "extract", type: "extract_invoice", configVersion: 1, config: {} },
+    { id: "validate", type: "validate_invoice", configVersion: 1, config: {} },
+    { id: "store", type: "store_invoice", configVersion: 1, config: {} },
+    {
+      id: "review",
+      type: "review_invoice",
+      configVersion: 1,
+      config: { currencyCode: "USD", thresholdMinor: 100_000 },
+    },
+    { id: "finish", type: "passthrough", configVersion: 1, config: {} },
+  ],
+  edges: [
+    { source: "extract", target: "validate" },
+    { source: "validate", target: "store" },
+    { source: "store", target: "review" },
+    { source: "review", target: "finish" },
+  ],
+};
+const templates = {
+  simple: { name: "Two-step sample", graph: sample },
+  invoice: { name: "Invoice sample", graph: invoiceSample },
+};
+type Template = keyof typeof templates;
+
 export function WorkflowWorkspace({ workspace }: { workspace: Workspace }) {
   const [selection, setSelection] = useState(() => {
     const url = new URLSearchParams(window.location.search);
@@ -54,27 +82,28 @@ export function WorkflowWorkspace({ workspace }: { workspace: Workspace }) {
   });
   const [name, setName] = useState("");
   // Keep the new sample's ID after creating it so a failed save retries the same draft.
-  const sampleDraft = useRef<WorkflowDraft | null>(null);
+  const sampleDrafts = useRef(new Map<Template, WorkflowDraft>());
   const create = useMutation({
-    mutationFn: async (withSample: boolean) => {
+    mutationFn: async (template: Template | null) => {
+      const sample = template ? templates[template] : null;
       const draft =
-        (withSample && sampleDraft.current) ||
+        (template && sampleDrafts.current.get(template)) ||
         (await sendJson<WorkflowDraft>(workflowsPath, "POST", {
-          name: withSample ? "Two-step sample" : name,
+          name: sample?.name ?? name,
         }));
-      if (!withSample) return draft;
-      sampleDraft.current = draft;
+      if (!template || !sample) return draft;
+      sampleDrafts.current.set(template, draft);
       return sendJson<WorkflowDraft>(
         `${workflowsPath}/${draft.id}/draft`,
         "PUT",
         {
           expectedRevision: draft.revision,
-          graph: sample,
+          graph: sample.graph,
         },
       );
     },
-    onSuccess: (draft, withSample) => {
-      if (withSample) sampleDraft.current = null;
+    onSuccess: (draft, template) => {
+      if (template) sampleDrafts.current.delete(template);
       else setName("");
       openWorkflow(draft.id);
       void client.invalidateQueries({ queryKey: listKey });
@@ -105,7 +134,7 @@ export function WorkflowWorkspace({ workspace }: { workspace: Workspace }) {
 
   function createNamed(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (name.trim()) create.mutate(false);
+    if (name.trim()) create.mutate(null);
   }
 
   const workflows = list.data?.workflows ?? [];
@@ -174,9 +203,17 @@ export function WorkflowWorkspace({ workspace }: { workspace: Workspace }) {
                 type="button"
                 className="secondary-action"
                 disabled={create.isPending}
-                onClick={() => create.mutate(true)}
+                onClick={() => create.mutate("simple")}
               >
                 Save sample draft
+              </button>
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={create.isPending}
+                onClick={() => create.mutate("invoice")}
+              >
+                Save invoice sample
               </button>
               {create.error && (
                 <p role="alert" className="break-words text-sm text-red-800">
@@ -330,7 +367,8 @@ function EditableWorkflow({
   const [graph, setGraph] = useState(initial.graph);
   const [validConfig, setValidConfig] = useState(true);
   const [editSession, setEditSession] = useState(0);
-  const runKey = useRef<string | null>(null);
+  const runKey = useRef<{ key: string; input: string } | null>(null);
+  const [runInput, setRunInput] = useState<string | null>(null);
   const client = useQueryClient();
   const versionKey = [path, "published", draft.publishedVersionId];
   const publication = useQuery({
@@ -339,6 +377,14 @@ function EditableWorkflow({
       readJson<WorkflowVersion>(`${path}/published`, { signal }),
     enabled: !!draft.publishedVersionId,
   });
+  const hasExtraction = (publication.data?.graph ?? draft.graph).nodes.some(
+    (node) => node.type === "extract_invoice",
+  );
+  const inputText =
+    runInput ??
+    (hasExtraction
+      ? JSON.stringify({ invoiceText: sampleInvoiceText }, null, 2)
+      : "{}");
   const write = useMutation({
     mutationFn: async (action: "save" | "publish" | "run" | "reload") => {
       switch (action) {
@@ -364,12 +410,20 @@ function EditableWorkflow({
           break;
         }
         case "run": {
-          runKey.current ??= crypto.randomUUID();
+          let input: unknown;
+          try {
+            input = JSON.parse(inputText);
+          } catch {
+            throw new Error("Enter valid JSON for the run input.");
+          }
+          const fingerprint = JSON.stringify(input);
+          if (runKey.current?.input !== fingerprint)
+            runKey.current = { key: crypto.randomUUID(), input: fingerprint };
           const run = await sendJson<RunAdmission>(
             `${path}/runs`,
             "POST",
-            { input: {} },
-            { "Idempotency-Key": runKey.current },
+            { input },
+            { "Idempotency-Key": runKey.current.key },
           );
           runKey.current = null;
           onRun(run.id);
@@ -458,6 +512,23 @@ function EditableWorkflow({
         >
           Discard edits and reload draft
         </button>
+      )}
+      {draft.publishedVersionId && (
+        <details open={hasExtraction}>
+          <summary className="cursor-pointer text-sm font-medium">
+            Run input
+          </summary>
+          <label className="mt-2 block text-sm">
+            Run input (JSON)
+            <textarea
+              className="form-field mt-1 w-full font-mono"
+              rows={3}
+              value={inputText}
+              disabled={write.isPending}
+              onChange={(event) => setRunInput(event.target.value)}
+            />
+          </label>
+        </details>
       )}
       <GraphEditor
         key={editSession}

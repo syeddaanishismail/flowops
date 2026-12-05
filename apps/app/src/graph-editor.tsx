@@ -1,4 +1,5 @@
-import type { WorkflowGraph } from "@flowops/core/workflows";
+import { invoiceCurrencies } from "@flowops/core/invoices";
+import { type WorkflowGraph, workflowNodeTypes } from "@flowops/core/workflows";
 import {
   Background,
   Controls,
@@ -14,14 +15,13 @@ type GraphNode = WorkflowGraph["nodes"][number];
 type GraphEdge = WorkflowGraph["edges"][number];
 
 function nodeLabel(node: GraphNode, index: number) {
-  return `${node.type.charAt(0).toUpperCase()}${node.type.slice(1)} ${index + 1}`;
+  return `${node.type.charAt(0).toUpperCase()}${node.type.slice(1).replaceAll("_", " ")} ${index + 1}`;
 }
 
 function positionFor(index: number) {
   return { x: (index % 3) * 190, y: Math.floor(index / 3) * 100 };
 }
 
-const nodeTypes = ["constant", "passthrough"] as const;
 const jsonValue = z.json();
 
 export default function GraphEditor({
@@ -83,13 +83,18 @@ export default function GraphEditor({
       onChange?.({ ...graph, edges: [...graph.edges, edge] });
   }
 
-  function addNode(type: (typeof nodeTypes)[number]) {
+  function addNode(type: (typeof workflowNodeTypes)[number]) {
     const id = crypto.randomUUID();
     const node: GraphNode = {
       id,
       type,
       configVersion: 1,
-      config: type === "constant" ? { value: null } : {},
+      config:
+        type === "constant"
+          ? { value: null }
+          : type === "review_invoice"
+            ? { currencyCode: "USD", thresholdMinor: 100_000 }
+            : {},
       position: positionFor(graph.nodes.length),
     };
     onChange?.({ ...graph, nodes: [...graph.nodes, node] });
@@ -132,11 +137,22 @@ export default function GraphEditor({
     }
   }
 
+  function setReviewConfig(node: GraphNode, changes: GraphNode["config"]) {
+    onChange?.({
+      ...graph,
+      nodes: graph.nodes.map((entry) =>
+        entry.id === node.id
+          ? { ...entry, config: { ...node.config, ...changes } }
+          : entry,
+      ),
+    });
+  }
+
   return (
     <div className="space-y-4">
       {onChange && (
         <div className="flex flex-wrap gap-2">
-          {nodeTypes.map((type) => (
+          {workflowNodeTypes.map((type) => (
             <button
               key={type}
               type="button"
@@ -144,7 +160,7 @@ export default function GraphEditor({
               disabled={!editable || graph.nodes.length >= 20}
               onClick={() => addNode(type)}
             >
-              Add {type}
+              Add {type.replaceAll("_", " ")}
             </button>
           ))}
         </div>
@@ -247,6 +263,59 @@ export default function GraphEditor({
                 </span>
               )}
             </label>
+          )}
+          {selected?.type === "review_invoice" && (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium">
+                Review currency
+                <select
+                  className="form-field mt-1"
+                  value={String(selected.config.currencyCode ?? "")}
+                  disabled={!editable}
+                  onChange={(event) =>
+                    setReviewConfig(selected, {
+                      currencyCode: event.target.value,
+                    })
+                  }
+                >
+                  <option value="" disabled>
+                    Select currency
+                  </option>
+                  {invoiceCurrencies.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium">
+                Review threshold (minor units)
+                <input
+                  className="form-field mt-1"
+                  inputMode="numeric"
+                  disabled={!editable}
+                  value={
+                    values[selected.id]?.text ??
+                    String(selected.config.thresholdMinor ?? "")
+                  }
+                  aria-invalid={values[selected.id]?.valid === false}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    const amount = Number(text);
+                    const valid =
+                      /^\d+$/.test(text) && Number.isSafeInteger(amount);
+                    if (valid)
+                      setReviewConfig(selected, { thresholdMinor: amount });
+                    updateValues({ ...values, [selected.id]: { text, valid } });
+                  }}
+                />
+                {values[selected.id]?.valid === false && (
+                  <span role="alert" className="block text-red-800">
+                    Enter a nonnegative whole number.
+                  </span>
+                )}
+              </label>
+            </div>
           )}
           {selected && (
             <button

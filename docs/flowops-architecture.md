@@ -14,6 +14,8 @@ Phase 3C adds the React Flow editor, paginated workspace run history, and manual
 
 Phase 3D adds one signed webhook and one UTC schedule per published workflow. The App Worker authenticates raw webhook requests and shares run admission with the Execution Worker's schedule sweep. The D1 adapter commits schedule advancement with the run and its outbox entry. [Signed webhooks and UTC schedules](development.md#signed-webhooks-and-utc-schedules)
 
+Phase 3E adds the invoice workflow and in-app approvals. The Execution Worker extracts and validates fields, commits invoices with step results, and opens review requests for invoices that meet the workflow's review rule. Approval resumes the pinned run and queues its successor in the same D1 transaction. [Invoice demo and approvals](development.md#invoice-demo-and-approvals)
+
 ## Final technology stack
 
 | Layer | Technology and role |
@@ -26,7 +28,7 @@ Phase 3D adds one signed webhook and one UTC schedule per published workflow. Th
 | Identity and authorization | Better Auth with GitHub OAuth, secure browser sessions, and workspace roles stored in D1. [Better Auth D1 support](https://better-auth.com/blog/1-5) · [GitHub provider](https://better-auth.com/docs/authentication/github) |
 | Database | Cloudflare D1 (SQLite) with Drizzle ORM. Generate SQL migrations with Drizzle Kit and apply them with Wrangler. [Drizzle D1 integration](https://orm.drizzle.team/docs/sqlite/connect-cloudflare-d1) |
 | Execution and scheduling | Cloudflare Queues for step delivery and dead-lettering. Cloudflare Cron Triggers for due schedules, outbox publication, and reconciliation. [Queues](https://developers.cloudflare.com/queues/) · [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) |
-| AI and approvals | Workers AI with Llama 3.1 8B (`@cf/meta/llama-3.1-8b-instruct`), Zod-validated output, and in-app approval tasks. [Workers AI JSON mode](https://developers.cloudflare.com/workers-ai/features/json-mode/) |
+| AI and approvals | Workers AI with Llama 3.3 70B Fast (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`), Zod-validated output, and in-app approval tasks. [Workers AI model](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/) · [Workers AI JSON mode](https://developers.cloudflare.com/workers-ai/features/json-mode/) |
 | Observability | Cloudflare Workers Logs for operational diagnostics and D1 queries for the product's run analytics. [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
 | Development and delivery | Wrangler for local development and deployment. Vitest for unit and integration tests, Playwright for browser flows, k6 for local load tests, and GitHub Actions for CI/CD. [Workers testing](https://developers.cloudflare.com/workers/testing/vitest-integration/) · [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) |
 

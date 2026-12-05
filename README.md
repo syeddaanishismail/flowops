@@ -1,6 +1,6 @@
 # FlowOps
 
-FlowOps is a workflow automation platform with a visual editor, manual runs, signed webhook delivery, and UTC schedules. Run history shows persisted step results, timelines, and retry controls.
+FlowOps is a workflow automation platform with a visual editor, manual runs, signed webhooks, and UTC schedules. The invoice demo extracts and validates invoice fields, saves the invoice, and pauses for approval when review is required.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ pnpm dev
 
 Open `http://localhost:5173`. The Vite dev server runs both Workers with a shared local D1 database. The app links to `/api/health` for database readiness and `/api/openapi.json` for the API contract.
 
-Configure GitHub OAuth to sign in and create your first workspace. Build a workflow or save the sample, then publish, run, and inspect it. [GitHub sign-in setup](docs/development.md#github-sign-in-and-workspace-access) · [Workflow editor and run history](docs/development.md#workflow-editor-and-run-history) · [Signed webhooks and UTC schedules](docs/development.md#signed-webhooks-and-utc-schedules)
+Configure GitHub OAuth to sign in and create your first workspace. Build a workflow or try a sample. [GitHub sign-in setup](docs/development.md#github-sign-in-and-workspace-access) · [Workflow editor and run history](docs/development.md#workflow-editor-and-run-history) · [Invoice demo and approvals](docs/development.md#invoice-demo-and-approvals)
 
 ## Checks
 
