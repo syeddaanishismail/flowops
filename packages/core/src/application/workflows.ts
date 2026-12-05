@@ -10,6 +10,7 @@ import type {
 import type { WorkspaceActor } from "./workspace-actor";
 
 export type { WorkflowGraph } from "../domain/workflow-graph";
+export { workflowNodeTypes } from "../domain/workflow-graph";
 export type {
   DraftRevision,
   WorkflowDraft,

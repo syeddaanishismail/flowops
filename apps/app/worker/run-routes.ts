@@ -1,3 +1,4 @@
+import { invoiceSchema } from "@flowops/core/invoices";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   error,
@@ -37,6 +38,23 @@ const details = runAdmissionSchema.extend({
   firstStartedAt: z.int().nullable(),
   finishedAt: z.int().nullable(),
   retryEligible: z.boolean(),
+  invoices: z.array(
+    invoiceSchema.extend({
+      id: z.uuid(),
+      stepRunId: z.uuid(),
+      createdAt: z.int(),
+    }),
+  ),
+  approvals: z.array(
+    z.object({
+      id: z.uuid(),
+      stepRunId: z.uuid(),
+      status: z.enum(["open", "approved", "rejected", "expired"]),
+      reason: z.enum(["threshold_reached", "currency_review"]),
+      expiresAt: z.int(),
+      decidedAt: z.int().nullable(),
+    }),
+  ),
   steps: z.array(
     z.object({
       id: z.uuid(),
@@ -64,6 +82,59 @@ const events = z.object({
 });
 const queryInteger = z.string().regex(/^\d+$/).transform(Number);
 const cursor = z.object({ acceptedAt: z.int().nonnegative(), id: z.uuid() });
+const approvalDecision = z.enum(["approved", "rejected"]);
+
+runRoutes.openapi(
+  createRoute({
+    method: "post",
+    path: `${runPath}/approvals/{approvalId}/decision`,
+    summary: "Decide an open invoice approval",
+    request: {
+      params: params.extend({ approvalId: z.uuid() }),
+      body: jsonBody(
+        z.strictObject({ decision: approvalDecision, operationId: z.uuid() }),
+      ),
+    },
+    responses: {
+      ...writeResponses,
+      200: jsonResponse(
+        "Approval decided",
+        z.object({ status: approvalDecision }),
+      ),
+      409: jsonResponse(
+        "Approval closed or operation ID already in use",
+        error,
+      ),
+    },
+  }),
+  async (context) => {
+    const { workspaceId, runId, approvalId } = context.req.valid("param");
+    const { decision, operationId } = context.req.valid("json");
+    const { access, userId } = context.var;
+    const result = await access.approvals.decide(
+      { workspaceId, userId },
+      {
+        runId,
+        approvalId,
+        decision,
+        operationId,
+      },
+    );
+    switch (result) {
+      case "decided":
+        if (decision === "approved") access.dispatchOutbox();
+        return context.json({ status: decision }, 200);
+      case "replayed":
+        return context.json({ status: decision }, 200);
+      case "not_found":
+        return context.json({ error: "Approval not found" }, 404);
+      case "closed":
+        return context.json({ error: "Approval is closed or expired" }, 409);
+      case "operation_conflict":
+        return context.json({ error: "Operation ID is already in use" }, 409);
+    }
+  },
+);
 
 runRoutes.openapi(
   createRoute({
@@ -91,7 +162,7 @@ runRoutes.openapi(
               workflowId: z.uuid(),
               workflowName: z.string(),
               versionNumber: z.int().positive(),
-          triggerKind: z.enum(["manual", "api", "webhook", "schedule"]),
+              triggerKind: z.enum(["manual", "api", "webhook", "schedule"]),
               status,
               acceptedAt: z.int(),
             }),
@@ -133,7 +204,10 @@ runRoutes.openapi(
     },
     responses: {
       ...writeResponses,
-      202: jsonResponse("Run accepted or existing receipt returned", runAdmissionSchema),
+      202: jsonResponse(
+        "Run accepted or existing receipt returned",
+        runAdmissionSchema,
+      ),
       409: jsonResponse("Workflow or idempotency conflict", error),
       422: jsonResponse("Run input rejected", error),
       429: jsonResponse("Run quota reached", error),

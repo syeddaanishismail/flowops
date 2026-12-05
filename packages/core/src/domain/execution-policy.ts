@@ -1,4 +1,6 @@
 export const executionPolicy = {
+  nodeTimeoutMs: 20_000,
+  approvalLifetimeMs: 12 * 60 * 60 * 1_000,
   minRunTimeRemainingMs: 30_000,
   claimLeaseMs: 60_000,
   dispatchLeaseMs: 30_000,

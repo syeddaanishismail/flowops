@@ -1,4 +1,6 @@
+import type { InvoiceView } from "../../domain/invoice";
 import type { JsonValue } from "../../domain/workflow-graph";
+import type { ApprovalView } from "../approvals";
 import type { ExecutionStatus } from "../execution";
 import type { WorkspaceActor } from "../workspace-actor";
 import type { RunAdmission } from "./run-repository";
@@ -20,6 +22,8 @@ export interface RunDetails extends RunAdmission {
   finishedAt: number | null;
   retryEligible: boolean;
   steps: RunStepView[];
+  invoices: InvoiceView[];
+  approvals: ApprovalView[];
 }
 
 export interface RunSummary {

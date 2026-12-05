@@ -9,6 +9,7 @@ import { createD1RecoveryRepository } from "@flowops/persistence-d1/recovery";
 import { createD1RunRepository } from "@flowops/persistence-d1/runs";
 import { createD1StepRepository } from "@flowops/persistence-d1/steps";
 import { createD1TriggerRepository } from "@flowops/persistence-d1/triggers";
+import { type InvoiceEnvironment, invoiceExtractor } from "./invoice-extractor";
 import { checkScheduledReadiness } from "./scheduled";
 
 async function dispatchPending(env: ExecutionEnv) {
@@ -52,7 +53,10 @@ export default {
   },
 
   async queue(batch, env) {
-    const executor = createStepExecutor(createD1StepRepository(env.DB));
+    const executor = createStepExecutor(
+      createD1StepRepository(env.DB),
+      invoiceExtractor(env),
+    );
     const recovery = createExecutionRecovery(
       createD1RecoveryRepository(env.DB),
     );
@@ -92,4 +96,4 @@ export default {
       }
     }
   },
-} satisfies ExportedHandler<ExecutionEnv>;
+} satisfies ExportedHandler<ExecutionEnv & InvoiceEnvironment>;

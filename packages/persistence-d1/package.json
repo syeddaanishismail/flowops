@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./approvals": "./src/approval-repository.ts",
     "./auth": "./src/auth-adapter.ts",
     "./outbox": "./src/outbox-repository.ts",
     "./recovery": "./src/recovery-repository.ts",

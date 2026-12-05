@@ -27,6 +27,23 @@ export function createStepStatements(binding: D1Binding) {
 
   return {
     prepare,
+    enqueueSuccessor(
+      winner: SQL,
+      next: { stepId: string; nodeId: string; nodeType: string },
+    ) {
+      return [
+        prepare(sql`
+          insert into step_runs (id, workspace_id, run_id, node_id, node_type, ready_at_ms, created_at_ms, updated_at_ms)
+          select ${next.stepId}, s.workspace_id, s.run_id, ${next.nodeId}, ${next.nodeType},
+            s.updated_at_ms, s.updated_at_ms, s.updated_at_ms from step_runs s where ${winner}
+        `),
+        prepare(sql`
+          insert into outbox (workspace_id, run_id, step_run_id, generation, available_at_ms, created_at_ms)
+          select s.workspace_id, s.run_id, ${next.stepId}, 1, s.updated_at_ms, s.updated_at_ms
+          from step_runs s where ${winner}
+        `),
+      ];
+    },
     appendEvent(
       winner: SQL,
       kind: string | SQL,

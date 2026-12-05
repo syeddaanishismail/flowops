@@ -5,6 +5,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  "vars": { "FLOWOPS_INVOICE_AI": "sample" },
   "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     {

@@ -1,3 +1,4 @@
+import { createApprovalService } from "@flowops/core/approvals";
 import { createDispatcher } from "@flowops/core/dispatch";
 import { createRunService } from "@flowops/core/runs";
 import {
@@ -8,6 +9,7 @@ import {
 import { createWorkflowService } from "@flowops/core/workflows";
 import { createWorkspaceService } from "@flowops/core/workspaces";
 import { createD1StorageHealth } from "@flowops/persistence-d1";
+import { createD1ApprovalRepository } from "@flowops/persistence-d1/approvals";
 import { createD1AuthStorage } from "@flowops/persistence-d1/auth";
 import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
 import { createD1RecoveryRepository } from "@flowops/persistence-d1/recovery";
@@ -61,6 +63,7 @@ export default {
           runs,
           triggers: createTriggerSettings(triggerRepository, webhookSecurity),
           runQueries: createD1RunQueries(env.DB),
+          approvals: createApprovalService(createD1ApprovalRepository(env.DB)),
           retryFailedStep: createD1RecoveryRepository(env.DB).retryFailedStep,
           dispatchOutbox,
         }

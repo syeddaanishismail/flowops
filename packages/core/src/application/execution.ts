@@ -1,7 +1,17 @@
 import { z } from "zod";
+import { executionPolicy } from "../domain/execution-policy";
+import {
+  type Invoice,
+  type InvoiceExtractor,
+  invoiceExtractionSchema,
+  invoiceInputSchema,
+  invoiceSchema,
+  invoiceTextLimit,
+} from "../domain/invoice";
 import {
   type JsonValue,
   parseExecutableNode,
+  successorFor,
   type WorkflowGraph,
 } from "../domain/workflow-graph";
 import type { StepJob } from "./dispatch";
@@ -35,9 +45,24 @@ export type StepEffect =
   | {
       kind: "succeeded";
       output: JsonValue;
-      next: { stepId: string; nodeId: string; nodeType: string } | null;
+      next: ReturnType<typeof successorFor>;
+      invoice?: Invoice;
     }
-  | { kind: "failed"; code: "invalid_node" | "output_too_large" }
+  | {
+      kind: "waiting_for_approval";
+      output: Invoice;
+      reason: "threshold_reached" | "currency_review";
+    }
+  | {
+      kind: "failed";
+      code:
+        | "invalid_node"
+        | "output_too_large"
+        | "invalid_invoice_input"
+        | "invalid_invoice"
+        | "invalid_ai_output"
+        | "invoice_extractor_unavailable";
+    }
   | { kind: "retryable_failure"; code: "node_transient_failure" };
 
 export interface StepRepository {
@@ -58,18 +83,87 @@ export interface StepRepository {
 
 const encoder = new TextEncoder();
 
-function executeNode(step: ClaimedStep): StepEffect {
+async function runExtraction(
+  extractor: InvoiceExtractor,
+  text: string,
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      extractor(text),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Invoice extraction timed out")),
+          executionPolicy.nodeTimeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function executeNode(
+  step: ClaimedStep,
+  extractor?: InvoiceExtractor,
+): Promise<StepEffect> {
   const { graph, nodeId, input } = step;
   const node = parseExecutableNode(
     graph.nodes.find((candidate) => candidate.id === nodeId),
   );
   if (!node.success) return { kind: "failed", code: "invalid_node" };
 
-  const edge = graph.edges.find((candidate) => candidate.source === nodeId);
-  const successor = graph.nodes.find(
-    (candidate) => candidate.id === edge?.target,
-  );
-  if (edge && !successor) return { kind: "failed", code: "invalid_node" };
+  let next: ReturnType<typeof successorFor>;
+  try {
+    next = successorFor(graph, nodeId);
+  } catch {
+    return { kind: "failed", code: "invalid_node" };
+  }
+
+  if (node.data.type === "extract_invoice") {
+    const parsed = invoiceInputSchema.safeParse(input);
+    if (
+      !parsed.success ||
+      encoder.encode(parsed.data.invoiceText).byteLength > invoiceTextLimit
+    )
+      return { kind: "failed", code: "invalid_invoice_input" };
+    if (!extractor)
+      return { kind: "failed", code: "invoice_extractor_unavailable" };
+    let extracted: unknown;
+    try {
+      extracted = await runExtraction(extractor, parsed.data.invoiceText);
+    } catch {
+      return { kind: "retryable_failure", code: "node_transient_failure" };
+    }
+    const result = invoiceExtractionSchema.safeParse(extracted);
+    return result.success
+      ? { kind: "succeeded", output: result.data, next }
+      : { kind: "failed", code: "invalid_ai_output" };
+  }
+
+  if (
+    node.data.type === "validate_invoice" ||
+    node.data.type === "store_invoice" ||
+    node.data.type === "review_invoice"
+  ) {
+    const parsed = invoiceSchema.safeParse(input);
+    if (!parsed.success) return { kind: "failed", code: "invalid_invoice" };
+    const invoice = parsed.data;
+    if (node.data.type === "store_invoice")
+      return { kind: "succeeded", output: invoice, invoice, next };
+    if (node.data.type === "review_invoice") {
+      const { currencyCode, thresholdMinor } = node.data.config;
+      const differentCurrency = invoice.currencyCode !== currencyCode;
+      if (differentCurrency || invoice.amountMinor >= thresholdMinor) {
+        return {
+          kind: "waiting_for_approval",
+          output: invoice,
+          reason: differentCurrency ? "currency_review" : "threshold_reached",
+        };
+      }
+    }
+    return { kind: "succeeded", output: invoice, next };
+  }
 
   const output = node.data.type === "constant" ? node.data.config.value : input;
   if (encoder.encode(JSON.stringify(output)).byteLength > 32 * 1024) {
@@ -78,17 +172,14 @@ function executeNode(step: ClaimedStep): StepEffect {
   return {
     kind: "succeeded",
     output,
-    next: successor
-      ? {
-          stepId: crypto.randomUUID(),
-          nodeId: successor.id,
-          nodeType: successor.type,
-        }
-      : null,
+    next,
   };
 }
 
-export function createStepExecutor(steps: StepRepository) {
+export function createStepExecutor(
+  steps: StepRepository,
+  extractor?: InvoiceExtractor,
+) {
   return {
     async executeStep(job: StepJob) {
       const token = crypto.randomUUID();
@@ -96,7 +187,7 @@ export function createStepExecutor(steps: StepRepository) {
       if (claim.kind === "obsolete") return "obsolete";
       if (claim.kind === "busy") return "retry";
 
-      const effect = executeNode(claim.step);
+      const effect = await executeNode(claim.step, extractor);
       return (await steps.settleStep(job, token, effect)) === "settled"
         ? "committed"
         : "retry";

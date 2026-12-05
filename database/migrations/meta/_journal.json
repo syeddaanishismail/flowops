@@ -36,6 +36,13 @@
       "when": 1796457637712,
       "tag": "0004_workflow_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796458736905,
+      "tag": "0005_invoice_approvals",
+      "breakpoints": true
     }
   ]
 }

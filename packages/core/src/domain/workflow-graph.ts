@@ -1,4 +1,14 @@
 import { z } from "zod";
+import { invoiceCurrency } from "./invoice";
+
+export const workflowNodeTypes = [
+  "constant",
+  "passthrough",
+  "extract_invoice",
+  "validate_invoice",
+  "store_invoice",
+  "review_invoice",
+] as const;
 
 const nodeId = z.string().min(1).max(128);
 const graphNode = z.strictObject({
@@ -33,6 +43,29 @@ const publishableNode = z.discriminatedUnion("type", [
     configVersion: z.literal(1),
     config: z.strictObject({}),
   }),
+  graphNode.extend({
+    type: z.literal("extract_invoice"),
+    configVersion: z.literal(1),
+    config: z.strictObject({}),
+  }),
+  graphNode.extend({
+    type: z.literal("validate_invoice"),
+    configVersion: z.literal(1),
+    config: z.strictObject({}),
+  }),
+  graphNode.extend({
+    type: z.literal("store_invoice"),
+    configVersion: z.literal(1),
+    config: z.strictObject({}),
+  }),
+  graphNode.extend({
+    type: z.literal("review_invoice"),
+    configVersion: z.literal(1),
+    config: z.strictObject({
+      currencyCode: invoiceCurrency,
+      thresholdMinor: z.int().nonnegative(),
+    }),
+  }),
 ]);
 
 export function parseExecutableNode(value: unknown) {
@@ -54,6 +87,20 @@ export function findEntryNodes(graph: WorkflowGraph) {
   return graph.nodes.filter((node) => !targets.has(node.id));
 }
 
+export function successorFor(graph: WorkflowGraph, nodeId: string) {
+  const edge = graph.edges.find((candidate) => candidate.source === nodeId);
+  if (!edge) return null;
+  const successor = graph.nodes.find(
+    (candidate) => candidate.id === edge.target,
+  );
+  if (!successor) throw new Error("The published successor node is missing.");
+  return {
+    stepId: crypto.randomUUID(),
+    nodeId: successor.id,
+    nodeType: successor.type,
+  };
+}
+
 export function publicationError(graph: WorkflowGraph): string | null {
   const ids = new Set(graph.nodes.map((node) => node.id));
   if (ids.size !== graph.nodes.length)
@@ -61,6 +108,8 @@ export function publicationError(graph: WorkflowGraph): string | null {
   if (!graph.nodes.every((node) => parseExecutableNode(node).success)) {
     return "Every node must have a supported type, configuration version, and configuration.";
   }
+  if (graph.nodes.filter(({ type }) => type === "extract_invoice").length > 1)
+    return "A workflow can have one invoice extraction step.";
 
   const next = new Map<string, string>();
   for (const edge of graph.edges) {

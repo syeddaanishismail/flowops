@@ -1,3 +1,4 @@
+import type { createApprovalService } from "@flowops/core/approvals";
 import type { RecoveryRepository } from "@flowops/core/recovery";
 import type { RunQueries } from "@flowops/core/run-queries";
 import type { createRunService } from "@flowops/core/runs";
@@ -14,6 +15,7 @@ export interface WorkspaceAccess {
   runs: ReturnType<typeof createRunService>;
   triggers: ReturnType<typeof createTriggerSettings>;
   runQueries: RunQueries;
+  approvals: ReturnType<typeof createApprovalService>;
   retryFailedStep: RecoveryRepository["retryFailedStep"];
   dispatchOutbox(): void;
 }

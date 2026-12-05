@@ -21,8 +21,13 @@ interface ClaimRow {
 }
 
 export function createD1StepRepository(binding: D1Binding): StepRepository {
-  const { prepare, appendEvent, clearMarker, supersedePending } =
-    createStepStatements(binding);
+  const {
+    prepare,
+    appendEvent,
+    clearMarker,
+    supersedePending,
+    enqueueSuccessor,
+  } = createStepStatements(binding);
   return {
     async claimStep(job, token) {
       const marker = crypto.randomUUID();
@@ -66,7 +71,8 @@ export function createD1StepRepository(binding: D1Binding): StepRepository {
               select previous.output_json
               from run_events e join step_runs previous on previous.id = e.step_run_id
                 and previous.workspace_id = e.workspace_id and previous.run_id = e.run_id
-              where e.workspace_id = s.workspace_id and e.run_id = s.run_id and e.kind = 'step_succeeded'
+              where e.workspace_id = s.workspace_id and e.run_id = s.run_id
+                and e.kind in ('step_succeeded', 'approval_approved')
               order by e.seq desc limit 1
             ), r.input_json) as input_json
           from step_runs s join runs r on ${runForStep}
@@ -103,26 +109,45 @@ export function createD1StepRepository(binding: D1Binding): StepRepository {
       const winner = sql`${target} and s.write_token = ${marker}`;
       const next = effect.kind === "succeeded" ? effect.next : null;
       const output =
-        effect.kind === "succeeded" ? JSON.stringify(effect.output) : null;
+        effect.kind === "failed" ? null : JSON.stringify(effect.output);
       const error = effect.kind === "failed" ? effect.code : null;
-      const successor = next
-        ? [
-            prepare(sql`
-          insert into step_runs (id, workspace_id, run_id, node_id, node_type, ready_at_ms, created_at_ms, updated_at_ms)
-          select ${next.stepId}, s.workspace_id, s.run_id, ${next.nodeId}, ${next.nodeType},
-            s.updated_at_ms, s.updated_at_ms, s.updated_at_ms from step_runs s where ${winner}
-        `),
-            prepare(sql`
-          insert into outbox (workspace_id, run_id, step_run_id, generation, available_at_ms, created_at_ms)
-          select s.workspace_id, s.run_id, ${next.stepId}, 1, s.updated_at_ms, s.updated_at_ms
+      const waiting = effect.kind === "waiting_for_approval";
+      const finished = waiting ? sql`null` : nowMs;
+      const approvalId = waiting ? crypto.randomUUID() : null;
+      const invoice = effect.kind === "succeeded" ? effect.invoice : undefined;
+      const dependent = next ? enqueueSuccessor(winner, next) : [];
+      if (invoice) {
+        dependent.push(
+          prepare(sql`
+          insert into invoices (id, workspace_id, run_id, step_run_id, invoice_number, vendor, currency_code, amount_minor, invoice_date, created_at_ms)
+          select ${crypto.randomUUID()}, s.workspace_id, s.run_id, s.id, ${invoice.invoiceNumber}, ${invoice.vendor},
+            ${invoice.currencyCode}, ${invoice.amountMinor}, ${invoice.invoiceDate}, s.updated_at_ms
           from step_runs s where ${winner}
         `),
-          ]
-        : [];
+        );
+      }
+      if (waiting) {
+        dependent.push(
+          prepare(sql`
+          insert into approval_requests (id, workspace_id, run_id, step_run_id, reason_code, created_at_ms, expires_at_ms)
+          select ${approvalId}, s.workspace_id, s.run_id, s.id, ${effect.reason}, s.updated_at_ms,
+            min(s.updated_at_ms + ${executionPolicy.approvalLifetimeMs}, r.expires_at_ms)
+          from step_runs s join runs r on ${runForStep} where ${winner}
+        `),
+        );
+      }
+      const event = waiting
+        ? "approval_requested"
+        : effect.kind === "succeeded"
+          ? "step_succeeded"
+          : "step_failed";
+      const eventDetail = waiting
+        ? sql`json_object('approvalId', ${approvalId}, 'reason', ${effect.reason})`
+        : sql`json_object('generation', s.generation, 'attempt', s.attempt_count, 'failureCode', s.failure_code)`;
       const [settled] = await binding.batch<{ id: string }>([
         prepare(sql`
           update step_runs as s set status = ${effect.kind}, output_json = ${output}, failure_code = ${error},
-            finished_at_ms = ${nowMs}, updated_at_ms = ${nowMs},
+            finished_at_ms = ${finished}, updated_at_ms = ${nowMs},
             claim_token = null, lease_expires_at_ms = null, write_token = ${marker}
           where ${target} and s.status = 'running' and s.claim_token = ${token} and s.lease_expires_at_ms > ${nowMs}
             and exists (select 1 from runs r where ${runForStep} and r.status = 'running' and r.expires_at_ms > ${nowMs})
@@ -130,23 +155,18 @@ export function createD1StepRepository(binding: D1Binding): StepRepository {
           returning id
         `),
         prepare(sql`
-          update step_attempts as a set status = ${error ? "terminal_failure" : "succeeded"},
+          update step_attempts as a set status = ${waiting ? "awaiting_approval" : error ? "terminal_failure" : "succeeded"},
             finished_at_ms = s.updated_at_ms, error_code = ${error}
           from step_runs s where ${attemptForStep} and a.generation = s.generation and ${winner}
         `),
         prepare(sql`
           update runs as r set status = ${next ? "running" : effect.kind}, updated_at_ms = s.updated_at_ms,
-            finished_at_ms = ${next ? sql`null` : sql`s.updated_at_ms`}, next_event_seq = r.next_event_seq + 1
+            finished_at_ms = ${next || waiting ? sql`null` : sql`s.updated_at_ms`}, next_event_seq = r.next_event_seq + 1
           from step_runs s where ${runForStep} and ${winner}
         `),
-        appendEvent(
-          winner,
-          effect.kind === "succeeded" ? "step_succeeded" : "step_failed",
-          crypto.randomUUID(),
-          sql`json_object('generation', s.generation, 'attempt', s.attempt_count, 'failureCode', s.failure_code)`,
-        ),
+        appendEvent(winner, event, crypto.randomUUID(), eventDetail),
         supersedePending(winner),
-        ...successor,
+        ...dependent,
         clearMarker(winner),
       ]);
       return settled.results.length ? "settled" : "stale";

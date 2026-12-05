@@ -5,6 +5,7 @@ import type { WorkspaceActor } from "@flowops/core/workflows";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { workflows, workflowVersions, workspaces } from "./schema";
+import { approvalRequests, invoices } from "./schema/invoice-review";
 import { runEvents, runs, stepRuns } from "./schema/runs";
 import { canReadWorkspace } from "./workspace-access";
 
@@ -87,7 +88,7 @@ export function createD1RunQueries(
     },
     async getRun(actor, runId) {
       const scope = visibleRun(actor, runId);
-      const [[run], steps] = await db.batch([
+      const [[run], steps, storedInvoices, approvals] = await db.batch([
         db
           .select({
             id: runs.id,
@@ -129,6 +130,46 @@ export function createD1RunQueries(
           ), runs.next_event_seq)`,
             stepRuns.id,
           ),
+        db
+          .select({
+            id: invoices.id,
+            stepRunId: invoices.stepRunId,
+            invoiceNumber: invoices.invoiceNumber,
+            vendor: invoices.vendor,
+            currencyCode: invoices.currencyCode,
+            amountMinor: invoices.amountMinor,
+            invoiceDate: invoices.invoiceDate,
+            createdAt: invoices.createdAt,
+          })
+          .from(invoices)
+          .innerJoin(
+            runs,
+            and(
+              eq(runs.workspaceId, invoices.workspaceId),
+              eq(runs.id, invoices.runId),
+            ),
+          )
+          .where(scope)
+          .orderBy(invoices.createdAt, invoices.id),
+        db
+          .select({
+            id: approvalRequests.id,
+            stepRunId: approvalRequests.stepRunId,
+            status: approvalRequests.status,
+            reason: approvalRequests.reason,
+            expiresAt: approvalRequests.expiresAt,
+            decidedAt: approvalRequests.decidedAt,
+          })
+          .from(approvalRequests)
+          .innerJoin(
+            runs,
+            and(
+              eq(runs.workspaceId, approvalRequests.workspaceId),
+              eq(runs.id, approvalRequests.runId),
+            ),
+          )
+          .where(scope)
+          .orderBy(approvalRequests.createdAt, approvalRequests.id),
       ]);
       if (!run) return null;
       const { manualRetryUsed, ...details } = run;
@@ -141,7 +182,13 @@ export function createD1RunQueries(
             step.status === "failed" &&
             manualRetryFailureCodes.some((code) => code === step.failureCode),
         );
-      return { ...details, steps, retryEligible };
+      return {
+        ...details,
+        steps,
+        retryEligible,
+        invoices: storedInvoices,
+        approvals,
+      };
     },
 
     async listEvents(actor, { runId, after = 0, limit = 50 }) {

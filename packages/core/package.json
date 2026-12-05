@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./approvals": "./src/application/approvals.ts",
     "./dispatch": "./src/application/dispatch.ts",
     "./execution": "./src/application/execution.ts",
     "./execution-policy": "./src/domain/execution-policy.ts",
+    "./invoices": "./src/domain/invoice.ts",
     "./recovery": "./src/application/recovery.ts",
     "./run-queries": "./src/application/ports/run-queries.ts",
     "./runs": "./src/application/runs.ts",
