@@ -5,7 +5,7 @@ import {
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { runAdmissionSchema } from "./run-routes";
-import { error, jsonResponse } from "./workspace-context";
+import { error, jsonResponse, storagePaused } from "./workspace-context";
 
 export interface WebhookAccess {
   deliver: ReturnType<typeof createWebhookIntake>;
@@ -112,6 +112,8 @@ webhookRoutes.openapi(
           return context.json(unauthorized, 401);
         case "unavailable":
           return context.json({ error: "Webhook intake is unavailable" }, 503);
+        case "storage_paused":
+          return context.json(storagePaused, 503);
         case "body_too_large":
           return context.json({ error: "Webhook body is too large" }, 413);
         case "invalid_idempotency_key":

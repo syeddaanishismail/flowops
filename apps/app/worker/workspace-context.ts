@@ -57,3 +57,11 @@ export const writeResponses = {
   403: jsonResponse("Request origin is not allowed", error),
   413: jsonResponse("Request body is too large", error),
 };
+
+export const storagePaused = {
+  error: "Storage maintenance is pausing new runs and workflow changes",
+};
+export const intakeWriteResponses = {
+  ...writeResponses,
+  503: jsonResponse("Sign-in or storage intake is unavailable", error),
+};

@@ -28,20 +28,24 @@ export interface DraftRevision {
 
 type NotFound = { kind: "not_found" };
 type StaleDraft = { kind: "stale_draft"; currentRevision: number };
+type StoragePaused = { kind: "storage_paused" };
 
 export type CreateDraftResult =
   | { kind: "created"; draft: WorkflowDraft }
   | { kind: "workflow_limit" }
+  | StoragePaused
   | NotFound;
 export type SaveDraftResult =
   | { kind: "saved"; draft: WorkflowDraft }
   | StaleDraft
+  | StoragePaused
   | NotFound;
 export type PublishResult =
   | { kind: "published"; version: WorkflowVersion }
   | { kind: "replayed"; version: WorkflowVersion }
   | { kind: "version_limit" }
   | StaleDraft
+  | StoragePaused
   | NotFound;
 
 export interface WorkflowRepository {

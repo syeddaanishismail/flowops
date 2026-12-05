@@ -2,9 +2,11 @@ import { invoiceSchema } from "@flowops/core/invoices";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   error,
+  intakeWriteResponses,
   jsonBody,
   jsonResponse,
   readResponses,
+  storagePaused,
   type WorkspaceRoutes,
   writeResponses,
 } from "./workspace-context";
@@ -203,7 +205,7 @@ runRoutes.openapi(
       body: jsonBody(z.strictObject({ input: z.unknown() })),
     },
     responses: {
-      ...writeResponses,
+      ...intakeWriteResponses,
       202: jsonResponse(
         "Run accepted or existing receipt returned",
         runAdmissionSchema,
@@ -249,6 +251,8 @@ runRoutes.openapi(
         );
       case "quota_exceeded":
         return context.json({ error: "Run quota reached" }, 429);
+      case "storage_paused":
+        return context.json(storagePaused, 503);
       case "invalid_idempotency_key":
         return context.json({ error: "Invalid idempotency key" }, 400);
       case "invalid_input":

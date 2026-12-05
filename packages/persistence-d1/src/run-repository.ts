@@ -16,6 +16,7 @@ import {
   triggerReceipts,
 } from "./schema/runs";
 import { schedules, webhookEndpoints } from "./schema/triggers";
+import { intakeOpen } from "./storage-intake";
 import { canEditWorkspace } from "./workspace-access";
 
 function scheduleScope(
@@ -165,6 +166,7 @@ export function createD1RunRepository(
                   ? eq(workflows.publishedVersionId, source.versionId)
                   : sql`0`,
                 sql`not exists (select 1 from ${triggerReceipts} where ${receiptKey})`,
+                intakeOpen,
                 hasRunCapacity(workspaceId),
               ),
             ),
@@ -253,6 +255,7 @@ export function createD1RunRepository(
           publishedVersionId: workflows.publishedVersionId,
           requestFingerprint: triggerReceipts.requestFingerprint,
           isCurrentOccurrence: isCurrentOccurrence.as("is_current_occurrence"),
+          intakeOpen: intakeOpen.as("intake_open"),
           run: {
             id: runs.id,
             workflowVersionId: runs.workflowVersionId,
@@ -305,6 +308,7 @@ export function createD1RunRepository(
       if (!outcome.publishedVersionId) return { kind: "not_published" };
       if (outcome.publishedVersionId !== source?.versionId)
         return { kind: "version_conflict" };
+      if (!outcome.intakeOpen) return { kind: "storage_paused" };
       return { kind: "quota_exceeded" };
     },
   };

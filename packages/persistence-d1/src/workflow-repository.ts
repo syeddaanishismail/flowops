@@ -8,6 +8,7 @@ import {
 import { and, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { auditEvents, workflows, workflowVersions, workspaces } from "./schema";
+import { intakeOpen } from "./storage-intake";
 import { canEditWorkspace, canReadWorkspace } from "./workspace-access";
 
 const summaryColumns = {
@@ -55,8 +56,12 @@ export function createD1WorkflowRepository(
     return db
       .select({
         // D1 batches return rows by column name, so the two IDs need distinct names.
-        draft: { ...draftColumns, id: sql<string>`${workflows.id}`.as("draft_id") },
+        draft: {
+          ...draftColumns,
+          id: sql<string>`${workflows.id}`.as("draft_id"),
+        },
         version: versionColumns,
+        intakeOpen: intakeOpen.as("intake_open"),
       })
       .from(workflows)
       .leftJoin(
@@ -167,6 +172,7 @@ export function createD1WorkflowRepository(
             and(
               eq(workspaces.id, actor.workspaceId),
               canEditWorkspace(actor),
+              intakeOpen,
               sql`(select count(*) from workflows where workspace_id = ${actor.workspaceId}) < ${workflowLimit}`,
             ),
           ),
@@ -199,13 +205,18 @@ export function createD1WorkflowRepository(
         db.update(workspaces).set({ writeToken: null }).where(guardedWorkspace),
         selectDraft(actor, id),
         db
-          .select({ id: workspaces.id })
+          .select({ intakeOpen: intakeOpen.as("intake_open") })
           .from(workspaces)
-          .where(and(eq(workspaces.id, actor.workspaceId), canEditWorkspace(actor))),
+          .where(
+            and(eq(workspaces.id, actor.workspaceId), canEditWorkspace(actor)),
+          ),
       ]);
 
       if (draft) return { kind: "created", draft };
-      return workspace ? { kind: "workflow_limit" } : { kind: "not_found" };
+      if (!workspace) return { kind: "not_found" };
+      return workspace.intakeOpen
+        ? { kind: "workflow_limit" }
+        : { kind: "storage_paused" };
     },
 
     async saveDraft(actor, command) {
@@ -221,16 +232,21 @@ export function createD1WorkflowRepository(
             and(
               editableDraft(actor, command.workflowId),
               eq(workflows.revision, command.expectedRevision),
+              intakeOpen,
             ),
           )
           .returning(draftColumns),
-        selectDraft(actor, command.workflowId),
+        db
+          .select({ revision: workflows.revision })
+          .from(workflows)
+          .where(editableDraft(actor, command.workflowId)),
       ]);
 
       if (saved) return { kind: "saved", draft: saved };
-      return current
-        ? { kind: "stale_draft", currentRevision: current.revision }
-        : { kind: "not_found" };
+      if (!current) return { kind: "not_found" };
+      if (current.revision !== command.expectedRevision)
+        return { kind: "stale_draft", currentRevision: current.revision };
+      return { kind: "storage_paused" };
     },
 
     async getPublicationSource(actor, command) {
@@ -257,6 +273,7 @@ export function createD1WorkflowRepository(
             and(
               editableDraft(actor, workflowId),
               eq(workflows.revision, expectedRevision),
+              intakeOpen,
               sql`not exists (
               select 1 from workflow_versions where workspace_id = ${workspaceId}
                 and workflow_id = ${workflowId} and source_draft_revision = ${expectedRevision}
@@ -309,6 +326,7 @@ export function createD1WorkflowRepository(
       if (source.draft.revision !== expectedRevision) {
         return { kind: "stale_draft", currentRevision: source.draft.revision };
       }
+      if (!source.intakeOpen) return { kind: "storage_paused" };
       return { kind: "version_limit" };
     },
   };

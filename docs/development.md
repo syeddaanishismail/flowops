@@ -179,6 +179,25 @@ Follow the [Phase 2 local demo](phase-2-demo.md) to replay the release checks an
 
 Run `pnpm test:load` after building to measure a bounded signed-webhook workload. It uses both built Workers and fresh isolated D1 and queues. [Phase 3 release acceptance and benchmark results](phase-3-demo.md)
 
+### Storage safeguards
+
+Apply `0006_storage_control.sql` before starting Workers that enforce the pause. Both Workers use one control row in D1. The Execution Worker reads D1's reported database size on its minute tick. At **350,000,000 bytes (350 MB)** it sets the pause, which stays in effect until an operator reopens intake. [D1 query metadata](https://developers.cloudflare.com/d1/worker-api/return-object/)
+
+The guarded D1 writes stop manual, webhook, and scheduled admission, draft creation and saves, and new publications. HTTP clients receive `503`. A due schedule stays due and catches up after reopening. Existing delivery receipts and publication replays still work. Queue dispatch, recovery, approvals, eligible retries, and expiration continue for accepted runs.
+
+The hourly cron at minute 17 UTC deletes up to 10 terminal runs and their receipts, invoices, attempts, approvals, queue outbox entries, and timeline rows after 30 days. The same D1 batch prunes up to 30 noncurrent, unpinned versions after 30 days and 100 audit rows after 90 days. Current versions and versions referenced by any retained run are preserved. Failed cleanup rolls back and the next scheduled sweep retries. [D1 batch semantics](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+
+From the repository root, inspect the current flag or practice a manual pause against local D1.
+
+```sh
+pnpm --filter @flowops/app exec wrangler d1 execute DB --local --command "SELECT intake_paused FROM storage_control WHERE id = 1"
+pnpm --filter @flowops/app exec wrangler d1 execute DB --local --command "UPDATE storage_control SET intake_paused = 1 WHERE id = 1"
+```
+
+For the hosted demo, verify the target database in the App Worker's Wrangler configuration and use `--remote` for those two commands. Inspect the hosted size using `pnpm --filter @flowops/app exec wrangler d1 info flowops` or the Cloudflare dashboard. Review usage before opening the demo and daily while it is public. Once the reported size is below the threshold and usage has been reviewed, reopen intake with `UPDATE storage_control SET intake_paused = 0 WHERE id = 1` against that same database. [D1 commands](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 storage metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
+
+Run `pnpm --filter @flowops/app exec vitest run worker/storage-admission.test.ts worker/storage-maintenance.test.ts` to check the pause, retention, and rollback with local D1. The browser suite also invokes the built Execution Worker's scheduled handlers.
+
 ## Cloudflare setup
 
 Use a Cloudflare account on **Workers Free**. The repository starts with local resource identifiers. Before a hosted deployment, authenticate Wrangler and create one D1 database and the two queues in the same account.

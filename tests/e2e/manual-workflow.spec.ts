@@ -693,9 +693,14 @@ test("accepts one run for duplicate signed webhook deliveries", async ({
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const delivery = "local-delivery";
   const body = '{"total":17}';
-  function sign(payload: string, key = signingSecret, time = timestamp) {
+  function sign(
+    payload: string,
+    key = signingSecret,
+    time = timestamp,
+    deliveryId = delivery,
+  ) {
     const signature = createHmac("sha256", key)
-      .update(`${time}.${delivery}.${payload}`)
+      .update(`${time}.${deliveryId}.${payload}`)
       .digest("hex");
     return {
       method: "POST",
@@ -703,7 +708,7 @@ test("accepts one run for duplicate signed webhook deliveries", async ({
       headers: {
         "Content-Type": "application/json",
         "X-FlowOps-Timestamp": time,
-        "X-FlowOps-Delivery": delivery,
+        "X-FlowOps-Delivery": deliveryId,
         "X-FlowOps-Signature": `v1=${signature}`,
       },
     };
@@ -727,6 +732,24 @@ test("accepts one run for duplicate signed webhook deliveries", async ({
   expect(replay.status).toBe(202);
   const run = await first.json();
   expect(await replay.json()).toEqual(run);
+  const { DB } = await server.getWorker().getEnv();
+  await DB.prepare(
+    "UPDATE storage_control SET intake_paused = 1 WHERE id = 1",
+  ).run();
+  try {
+    const paused = await server.fetch(
+      `/hooks/${id}`,
+      sign(body, signingSecret, timestamp, "new-while-paused"),
+    );
+    expect(paused.status).toBe(503);
+    const existing = await server.fetch(`/hooks/${id}`, signed);
+    expect(existing.status).toBe(202);
+    expect(await existing.json()).toEqual(run);
+  } finally {
+    await DB.prepare(
+      "UPDATE storage_control SET intake_paused = 0 WHERE id = 1",
+    ).run();
+  }
   expect(
     (await server.fetch(`/hooks/${id}`, sign('{"total":18}'))).status,
   ).toBe(409);
@@ -803,6 +826,19 @@ test("coalesces missed scheduled ticks and commits schedule advancement with the
   const tick = () =>
     worker.scheduled({ cron: "* * * * *", scheduledTime: new Date(delayed) });
   const { DB } = await server.getWorker().getEnv();
+  await DB.prepare(
+    "UPDATE storage_control SET intake_paused = 1 WHERE id = 1",
+  ).run();
+  try {
+    expect((await tick()).outcome).toBe("ok");
+    expect((await settings()).schedule.nextDueAt).toBe(initial.nextDueAt);
+    const history = await server.fetch(`${workspace}/runs`, { headers });
+    expect(await history.json()).toMatchObject({ runs: [] });
+  } finally {
+    await DB.prepare(
+      "UPDATE storage_control SET intake_paused = 0 WHERE id = 1",
+    ).run();
+  }
   await DB.prepare(`
     CREATE TRIGGER reject_schedule_advance BEFORE UPDATE OF next_due_at_ms ON schedules
     WHEN NEW.revision = OLD.revision BEGIN SELECT RAISE(ABORT, 'test schedule advance failure'); END
@@ -838,4 +874,14 @@ test("coalesces missed scheduled ticks and commits schedule advancement with the
     enabled: false,
     nextDueAt: null,
   });
+  const runId = new URL(page.url()).searchParams.get("run");
+  expect(runId).toBeTruthy();
+  const cleanup = await worker.scheduled({
+    cron: "17 * * * *",
+    scheduledTime: new Date(delayed + 31 * 86_400_000),
+  });
+  expect(cleanup.outcome).toBe("ok");
+  expect(
+    (await server.fetch(`${workspace}/runs/${runId}`, { headers })).status,
+  ).toBe(404);
 });

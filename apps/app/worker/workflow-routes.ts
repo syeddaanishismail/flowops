@@ -1,11 +1,12 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   error,
+  intakeWriteResponses,
   jsonBody,
   jsonResponse,
   readResponses,
+  storagePaused,
   type WorkspaceRoutes,
-  writeResponses,
 } from "./workspace-context";
 
 export const workflowRoutes = new OpenAPIHono<WorkspaceRoutes>({
@@ -100,7 +101,7 @@ workflowRoutes.openapi(
       ),
     },
     responses: {
-      ...writeResponses,
+      ...intakeWriteResponses,
       201: jsonResponse("Workflow draft created", draft),
       409: jsonResponse("Workspace workflow limit reached", error),
     },
@@ -117,6 +118,8 @@ workflowRoutes.openapi(
         return context.json(result.draft, 201);
       case "workflow_limit":
         return context.json({ error: "Workspace workflow limit reached" }, 409);
+      case "storage_paused":
+        return context.json(storagePaused, 503);
       case "invalid_name":
         return context.json({ error: "Invalid workflow name" }, 400);
       case "not_found":
@@ -156,7 +159,7 @@ workflowRoutes.openapi(
       body: jsonBody(z.strictObject({ expectedRevision: revision, graph })),
     },
     responses: {
-      ...writeResponses,
+      ...intakeWriteResponses,
       200: jsonResponse("Workflow draft saved", draft),
       409: jsonResponse("Draft revision is stale", stale),
       422: jsonResponse("Draft graph rejected", error),
@@ -172,6 +175,8 @@ workflowRoutes.openapi(
     switch (result.kind) {
       case "saved":
         return context.json(result.draft, 200);
+      case "storage_paused":
+        return context.json(storagePaused, 503);
       case "stale_draft":
         return context.json(
           {
@@ -198,7 +203,7 @@ workflowRoutes.openapi(
       body: jsonBody(z.strictObject({ expectedRevision: revision })),
     },
     responses: {
-      ...writeResponses,
+      ...intakeWriteResponses,
       200: jsonResponse("Version already published for this revision", version),
       201: jsonResponse("Workflow version published", version),
       409: jsonResponse(
@@ -230,6 +235,8 @@ workflowRoutes.openapi(
         );
       case "version_limit":
         return context.json({ error: "Workflow version limit reached" }, 409);
+      case "storage_paused":
+        return context.json(storagePaused, 503);
       case "invalid_graph":
         return context.json({ error: result.reason }, 422);
       case "not_found":

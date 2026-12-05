@@ -18,6 +18,7 @@ export type AcceptRunResult =
         | "workflow_archived"
         | "version_conflict"
         | "idempotency_conflict"
+        | "storage_paused"
         | "quota_exceeded";
     };
 

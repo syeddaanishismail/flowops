@@ -50,9 +50,11 @@ Measured December 5, 2026 on macOS arm64 with Node.js 22.22.0 and k6 2.4.0.
 
 ## Hosted checks
 
-Live GitHub OAuth, the hosted Workers and queue bindings, and Workers AI extraction still need verification. Once the Workers Free deployment is configured, check App Worker readiness and Execution Worker scheduled logs, sign in through the deployed GitHub callback, and confirm that the workspace survives sign-out and sign-in. Send one signed two-step workflow delivery. Enable live extraction for a single synthetic invoice and confirm the expected invoice fields, approval, and final run state. [Cloudflare setup](development.md#cloudflare-setup) · [GitHub sign-in setup](development.md#github-sign-in-and-workspace-access) · [Workers AI setup](development.md#invoice-demo-and-approvals)
+Live GitHub OAuth passed against the local app on December 5, 2026. The GitHub callback established a session, onboarding created a workspace with the owner role, and signing out and back in reopened the same workspace.
 
-Public demo readiness also depends on implementing and exercising the retention sweep and the intake pause at 350 MB from the database design. The current editor publishes linear graphs, and invoice workflows can pause for approval. Exclusive graph branches, API key and membership management, version listing, and analytics and audit reads remain design requirements. [Database design summary](flowops-architecture.md#data-model) · [Readiness and capacity](flowops-architecture.md#0-deployment-and-verification)
+The deployed OAuth callback, hosted Workers and queue bindings, and Workers AI extraction still need verification. Once the Workers Free deployment is configured, check App Worker readiness and Execution Worker scheduled logs, sign in through the deployed GitHub callback, and confirm that the workspace survives sign-out and sign-in. Send one signed two-step workflow delivery. Enable live extraction for a single synthetic invoice and confirm the expected invoice fields, approval, and final run state. [Cloudflare setup](development.md#cloudflare-setup) · [GitHub sign-in setup](development.md#github-sign-in-and-workspace-access) · [Workers AI setup](development.md#invoice-demo-and-approvals)
+
+Phase 4A adds the retention sweep and 350 MB intake pause, verified against local D1. Hosted verification still includes checking reported storage size and the scheduled handlers. The current editor publishes linear graphs, and invoice workflows can pause for approval. Exclusive graph branches, API key and membership management, version listing, and analytics and audit reads remain design requirements. [Storage safeguards](development.md#storage-safeguards) · [Database design summary](flowops-architecture.md#data-model)
 
 ## Standards review
 

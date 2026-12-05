@@ -151,3 +151,5 @@ Keep the demo within those limits with a bounded graph size, small input payload
 7. A local k6 run records throughput, error rate, and p95 time from acceptance to execution start at a stated concurrency. Publish the observed results with the demo.
 
 Phase 3F records local acceptance evidence, the measured webhook workload, and the remaining hosted release checks. [Phase 3 release acceptance](phase-3-demo.md)
+
+Phase 4A adds bounded D1 retention and a shared storage pause. Both Workers enforce the pause at their write boundaries, while accepted runs retain dispatch, recovery, and approval access. [Storage safeguards](development.md#storage-safeguards)

@@ -11,6 +11,7 @@
     "./run-queries": "./src/run-queries.ts",
     "./runs": "./src/run-repository.ts",
     "./steps": "./src/step-repository.ts",
+    "./storage-maintenance": "./src/storage-maintenance.ts",
     "./triggers": "./src/trigger-repository.ts",
     "./workflows": "./src/workflow-repository.ts",
     "./workspaces": "./src/workspace-repository.ts"
