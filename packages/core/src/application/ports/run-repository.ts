@@ -34,14 +34,28 @@ export interface AcceptRun {
   } | null;
 }
 
+export type RunTrigger =
+  | (WorkspaceActor & { kind: "manual" })
+  | {
+      kind: "webhook";
+      workspaceId: string;
+      endpointId: string;
+      revision: number;
+    }
+  | {
+      kind: "schedule";
+      workspaceId: string;
+      scheduleId: string;
+      revision: number;
+      dueAt: number;
+      nextDueAt: number;
+    };
+
 export interface RunRepository {
   getAdmissionSource(
-    actor: WorkspaceActor,
+    trigger: RunTrigger,
     workflowId: string,
   ): Promise<{ versionId: string; graph: WorkflowGraph } | null>;
   /** Authorize and resolve a receipt before checking any new run guards. */
-  acceptRun(
-    actor: WorkspaceActor,
-    command: AcceptRun,
-  ): Promise<AcceptRunResult>;
+  acceptRun(trigger: RunTrigger, command: AcceptRun): Promise<AcceptRunResult>;
 }

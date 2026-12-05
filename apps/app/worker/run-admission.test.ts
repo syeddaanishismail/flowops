@@ -236,13 +236,13 @@ it("rejects a stale version selection and replays an earlier admission after pub
   });
   const afterPublish = createRunService({
     ...repository,
-    async acceptRun(actor, command) {
+    async acceptRun(trigger, command) {
       const publication = await workflows.publish(actor, {
         workflowId,
         expectedRevision: 3,
       });
       expect(publication.kind).toBe("published");
-      return repository.acceptRun(actor, command);
+      return repository.acceptRun(trigger, command);
     },
   });
   const next = { ...original, idempotencyKey: "new-run" };

@@ -2,6 +2,7 @@ import { workspaceNameLimit, workspaceRoles } from "@flowops/core/workspaces";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { runRoutes } from "./run-routes";
+import { triggerRoutes } from "./trigger-routes";
 import { workflowRoutes } from "./workflow-routes";
 import {
   authResponses,
@@ -145,3 +146,4 @@ workspaceRoutes.openapi(
 
 workspaceRoutes.route("/", workflowRoutes);
 workspaceRoutes.route("/", runRoutes);
+workspaceRoutes.route("/", triggerRoutes);

@@ -1,6 +1,7 @@
 import type { RecoveryRepository } from "@flowops/core/recovery";
 import type { RunQueries } from "@flowops/core/run-queries";
 import type { createRunService } from "@flowops/core/runs";
+import type { createTriggerSettings } from "@flowops/core/triggers";
 import type { createWorkflowService } from "@flowops/core/workflows";
 import type { WorkspaceService } from "@flowops/core/workspaces";
 import { z } from "@hono/zod-openapi";
@@ -11,6 +12,7 @@ export interface WorkspaceAccess {
   service: WorkspaceService;
   workflows: ReturnType<typeof createWorkflowService>;
   runs: ReturnType<typeof createRunService>;
+  triggers: ReturnType<typeof createTriggerSettings>;
   runQueries: RunQueries;
   retryFailedStep: RecoveryRepository["retryFailedStep"];
   dispatchOutbox(): void;

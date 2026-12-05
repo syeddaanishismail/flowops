@@ -17,7 +17,7 @@ export const runRoutes = new OpenAPIHono<WorkspaceRoutes>({
 const historyPath = "/{workspaceId}/runs";
 const runPath = `${historyPath}/{runId}` as const;
 const params = z.object({ workspaceId: z.uuid(), runId: z.uuid() });
-const admission = z.object({
+export const runAdmissionSchema = z.object({
   id: z.uuid(),
   workflowVersionId: z.uuid(),
   acceptedAt: z.int(),
@@ -31,7 +31,7 @@ const status = z.enum([
   "failed",
   "rejected",
 ]);
-const details = admission.extend({
+const details = runAdmissionSchema.extend({
   workflowId: z.uuid(),
   status,
   firstStartedAt: z.int().nullable(),
@@ -91,6 +91,7 @@ runRoutes.openapi(
               workflowId: z.uuid(),
               workflowName: z.string(),
               versionNumber: z.int().positive(),
+          triggerKind: z.enum(["manual", "api", "webhook", "schedule"]),
               status,
               acceptedAt: z.int(),
             }),
@@ -132,7 +133,7 @@ runRoutes.openapi(
     },
     responses: {
       ...writeResponses,
-      202: jsonResponse("Run accepted or existing receipt returned", admission),
+      202: jsonResponse("Run accepted or existing receipt returned", runAdmissionSchema),
       409: jsonResponse("Workflow or idempotency conflict", error),
       422: jsonResponse("Run input rejected", error),
       429: jsonResponse("Run quota reached", error),

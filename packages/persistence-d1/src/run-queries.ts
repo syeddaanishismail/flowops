@@ -43,6 +43,7 @@ export function createD1RunQueries(
             workflowId: runs.workflowId,
             workflowName: workflows.name,
             versionNumber: workflowVersions.number,
+            triggerKind: runs.triggerKind,
             status: runs.status,
             acceptedAt: runs.acceptedAt,
           })

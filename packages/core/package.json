@@ -10,10 +10,14 @@
     "./run-queries": "./src/application/ports/run-queries.ts",
     "./runs": "./src/application/runs.ts",
     "./storage-health": "./src/application/ports/storage-health.ts",
+    "./triggers": "./src/application/triggers.ts",
     "./workflows": "./src/application/workflows.ts",
     "./workspaces": "./src/application/workspaces.ts"
   },
-  "dependencies": { "zod": "^4.3.0" },
+  "dependencies": {
+    "cron-parser": "^5.10.7",
+    "zod": "^4.3.0"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   }

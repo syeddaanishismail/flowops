@@ -1,11 +1,16 @@
 import type { StorageHealth } from "@flowops/core/storage-health";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { type WebhookAccess, webhookRoutes } from "./webhook-routes";
 import type { WorkspaceAccess } from "./workspace-context";
 import { workspaceRoutes } from "./workspace-routes";
 
 type AppRoutes = {
-  Bindings: { storageHealth: StorageHealth; workspaceAccess?: WorkspaceAccess };
+  Bindings: {
+    storageHealth: StorageHealth;
+    workspaceAccess?: WorkspaceAccess;
+    webhookAccess?: WebhookAccess;
+  };
 };
 export const app = new OpenAPIHono<AppRoutes>();
 
@@ -55,6 +60,7 @@ app.get("/api/auth/callback/github", handleAuth);
 app.post("/api/auth/sign-in/social", handleAuth);
 app.post("/api/auth/sign-out", handleAuth);
 app.route("/api/workspaces", workspaceRoutes);
+app.route("/hooks", webhookRoutes);
 
 app.doc("/api/openapi.json", {
   openapi: "3.0.3",

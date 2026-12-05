@@ -29,6 +29,13 @@
       "when": 1796419826627,
       "tag": "0003_github_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796457637712,
+      "tag": "0004_workflow_triggers",
+      "breakpoints": true
     }
   ]
 }

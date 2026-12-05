@@ -27,6 +27,7 @@ export interface RunSummary {
   workflowId: string;
   workflowName: string;
   versionNumber: number;
+  triggerKind: "manual" | "api" | "webhook" | "schedule";
   status: ExecutionStatus;
   acceptedAt: number;
 }

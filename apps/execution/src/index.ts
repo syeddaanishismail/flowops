@@ -1,10 +1,14 @@
 import { createDispatcher } from "@flowops/core/dispatch";
 import { createStepExecutor, parseStepJob } from "@flowops/core/execution";
 import { createExecutionRecovery } from "@flowops/core/recovery";
+import { createRunService } from "@flowops/core/runs";
+import { createScheduleSweep } from "@flowops/core/triggers";
 import { createD1StorageHealth } from "@flowops/persistence-d1";
 import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
 import { createD1RecoveryRepository } from "@flowops/persistence-d1/recovery";
+import { createD1RunRepository } from "@flowops/persistence-d1/runs";
 import { createD1StepRepository } from "@flowops/persistence-d1/steps";
+import { createD1TriggerRepository } from "@flowops/persistence-d1/triggers";
 import { checkScheduledReadiness } from "./scheduled";
 
 async function dispatchPending(env: ExecutionEnv) {
@@ -30,6 +34,18 @@ export default {
         console.warn("FlowOps recovery transitions unconfirmed", {
           unconfirmed,
         });
+      const schedule = createScheduleSweep(
+        createD1TriggerRepository(env.DB),
+        createRunService(createD1RunRepository(env.DB)),
+      );
+      try {
+        const result = await schedule(controller.scheduledTime);
+        if (result.unconfirmed)
+          console.warn("FlowOps scheduled admissions unconfirmed", result);
+      } catch {
+        console.error("FlowOps schedule sweep failed");
+        throw new Error("Schedule sweep could not be confirmed");
+      }
     } finally {
       await dispatchPending(env);
     }
