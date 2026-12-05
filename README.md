@@ -32,3 +32,4 @@ pnpm test:e2e
 - [Architecture and finalized stack](docs/flowops-architecture.md) describes the product design, technology choices, and free-tier constraints.
 - [Development and deployment](docs/development.md) covers local bindings, checks, and the Cloudflare setup for a hosted demo.
 - [Phase 2 local demo](docs/phase-2-demo.md) reproduces a successful run, a duplicate trigger, and recovery after an interrupted delivery.
+- [Phase 3 release acceptance](docs/phase-3-demo.md) covers the invoice demo, reliability checks, and bounded local load results.

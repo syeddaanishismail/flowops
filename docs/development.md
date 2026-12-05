@@ -11,6 +11,7 @@
 | `database/migrations` | Shared D1 SQL migration history and Drizzle metadata. |
 | `database/test-fixtures` | SQL fixtures for local Workers tests. |
 | `tests/e2e` | Browser and authenticated HTTP checks against the built Workers. |
+| `tests/load` | Local k6 workload for signed webhook admission and queue execution. |
 | `.github/workflows/ci.yml` | Frozen install, local D1 migrations, lint, type checks, D1 and queue tests, builds, deployment dry runs, browser smoke test, and dependency audit. |
 
 The [architecture report](flowops-architecture.md) describes the eventual workflow features. Both Workers wire the Drizzle D1 adapter into the shared `StorageHealth` interface at their entry points. Apply the shared migrations before running execution. The Execution Worker uses cron to publish due outbox jobs and dispatches again after settling steps.
@@ -175,6 +176,8 @@ Owners and editors can use the recovery repository from the local harness to req
 Run `pnpm --filter @flowops/app exec vitest run worker/recovery.test.ts worker/outbox.test.ts` for the local D1 contract tests, or `pnpm check` for the full suite and simulated queue replay.
 
 Follow the [Phase 2 local demo](phase-2-demo.md) to replay the release checks and inspect the expected outcomes for a successful run, a duplicate trigger, and recovery after interrupted delivery.
+
+Run `pnpm test:load` after building to measure a bounded signed-webhook workload. It uses both built Workers and fresh isolated D1 and queues. [Phase 3 release acceptance and benchmark results](phase-3-demo.md)
 
 ## Cloudflare setup
 

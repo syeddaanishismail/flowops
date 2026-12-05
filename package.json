@@ -11,6 +11,7 @@
     "test": "pnpm --filter @flowops/app test",
     "test:queue": "pnpm --filter @flowops/app test:queue",
     "test:e2e": "playwright test",
+    "test:load": "node tests/load/run.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:queue",
     "deploy:dry-run": "pnpm --filter @flowops/app deploy:dry-run",
     "db:generate": "pnpm --filter @flowops/persistence-d1 db:generate",

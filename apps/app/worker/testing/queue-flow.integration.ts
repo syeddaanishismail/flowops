@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createDispatcher } from "@flowops/core/dispatch";
 import { createStepExecutor } from "@flowops/core/execution";
+import { sampleInvoice } from "@flowops/core/invoices";
 import { createExecutionRecovery } from "@flowops/core/recovery";
 import { createWorkflowService } from "@flowops/core/workflows";
 import { createD1OutboxRepository } from "@flowops/persistence-d1/outbox";
@@ -116,10 +117,21 @@ it("runs two steps through the local queue and reads the pinned result and timel
   });
 }, 10_000);
 
-it("recovers through the real dead-letter handler and ignores redelivery after a committed step", async () => {
+it("recovers through the real dead-letter handler and ignores invoice redelivery after a committed step", async () => {
   await applyApplicationMigrations(env.DB);
   const bindings = env as typeof env & { DEAD_LETTER_QUEUE: Queue };
-  const { actor, run } = await queuedWorkflow(env.DB);
+  const { actor, run } = await queuedWorkflow(
+    env.DB,
+    {
+      schemaVersion: 1,
+      nodes: [
+        { id: "store", type: "store_invoice", configVersion: 1, config: {} },
+        { id: "finish", type: "passthrough", configVersion: 1, config: {} },
+      ],
+      edges: [{ source: "store", target: "finish" }],
+    },
+    sampleInvoice,
+  );
   const outbox = createD1OutboxRepository(env.DB);
   const reads = createD1RunQueries(env.DB);
   const steps = createD1StepRepository(env.DB);
@@ -150,15 +162,27 @@ it("recovers through the real dead-letter handler and ignores redelivery after a
   const redelivery = { ...sent.job, generation: 2 };
   const executor = createStepExecutor(steps);
   expect(await executor.executeStep(redelivery)).toBe("committed");
+  expect(await reads.getRun(actor, run.id)).toMatchObject({
+    invoices: [sampleInvoice],
+    steps: [
+      { nodeId: "store", status: "succeeded" },
+      { nodeId: "finish", status: "queued" },
+    ],
+  });
   await bindings.DEAD_LETTER_QUEUE.send(sent.job);
   await env.STEP_QUEUE.send(redelivery);
+  expect(await executor.executeStep(redelivery)).toBe("obsolete");
   await dispatcher.dispatchDue();
 
   await expect
     .poll(() => reads.getRun(actor, run.id), { timeout: 5_000 })
     .toMatchObject({
       status: "succeeded",
-      steps: [{ output: { total: 42 } }, { output: { total: 42 } }],
+      invoices: [sampleInvoice],
+      steps: [
+        { nodeId: "store", status: "succeeded", output: sampleInvoice },
+        { nodeId: "finish", status: "succeeded", output: sampleInvoice },
+      ],
     });
   expect(await reads.listEvents(actor, { runId: run.id })).toMatchObject({
     events: [

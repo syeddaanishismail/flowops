@@ -1,49 +1,12 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createTestHarness, type Unstable_RawConfig } from "wrangler";
-import { workspaceFixture } from "../../apps/app/worker/testing/workspace";
+import { createLocalWorkers } from "../support/local-workers.cjs";
 
-const secret = "flowops-local-browser-test-secret-with-no-deployed-use";
-const appConfig = "./apps/app/dist/flowops_app/wrangler.json";
-const executionConfig = "./apps/app/dist/flowops_execution/wrangler.json";
-const execution = JSON.parse(
-  readFileSync(executionConfig, "utf8"),
-) as Unstable_RawConfig;
-const executionRoot = dirname(resolve(executionConfig));
-// Workers AI starts a remote proxy in the harness. Run the same bundle with the offline sample extractor.
-const localExecution = {
-  config: {
-    ...execution,
-    main: resolve(executionRoot, "index.js"),
-    ai: undefined,
-    vars: { ...execution.vars, FLOWOPS_INVOICE_AI: "sample" },
-  },
-};
-const server = createTestHarness({
-  workers: [{ configPath: appConfig }, localExecution],
-});
+const { server, start, signedInWorkspace } = createLocalWorkers();
 let origin: string;
 
 test.beforeAll(async () => {
-  const { url } = await server.listen();
-  origin = url.origin;
-  await server.update({
-    workers: [
-      {
-        configPath: appConfig,
-        vars: { BETTER_AUTH_URL: origin, GITHUB_CLIENT_ID: "local-fixture" },
-        secrets: {
-          BETTER_AUTH_SECRET: secret,
-          GITHUB_CLIENT_SECRET: "local-fixture",
-          FLOWOPS_WEBHOOK_ENCRYPTION_KEY: "ab".repeat(32),
-        },
-      },
-      localExecution,
-    ],
-  });
-  await server.getWorker().applyD1Migrations("DB");
+  origin = await start();
 });
 
 test("saves one invoice from duplicate signed deliveries and resumes the original run after approval", async ({
@@ -107,7 +70,10 @@ test("saves one invoice from duplicate signed deliveries and resumes the origina
   const [first, duplicate] = await Promise.all([send(), send()]);
   expect(first.status).toBe(202);
   expect(duplicate.status).toBe(202);
-  const accepted = (await first.json()) as { id: string };
+  const accepted = (await first.json()) as {
+    id: string;
+    workflowVersionId: string;
+  };
   expect(await duplicate.json()).toEqual(accepted);
   await page.getByRole("button", { name: "Refresh runs" }).click();
   const history = page.getByRole("region", { name: "Run history" });
@@ -120,6 +86,41 @@ test("saves one invoice from duplicate signed deliveries and resumes the origina
     timeout: 20_000,
   });
   const runId = accepted.id;
+  const workflowPath = `${workspace}/workflows/${workflow}`;
+  const draftResponse = await server.fetch(`${workflowPath}/draft`, {
+    headers,
+  });
+  expect(draftResponse.status).toBe(200);
+  const { revision } = (await draftResponse.json()) as { revision: number };
+  const replacement = await server.fetch(`${workflowPath}/draft`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      expectedRevision: revision,
+      graph: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: "replacement",
+            type: "passthrough",
+            configVersion: 1,
+            config: {},
+          },
+        ],
+        edges: [],
+      },
+    }),
+  });
+  expect(replacement.status).toBe(200);
+  const saved = (await replacement.json()) as { revision: number };
+  const publication = await server.fetch(`${workflowPath}/publish`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ expectedRevision: saved.revision }),
+  });
+  expect(publication.status).toBe(201);
+  expect(await publication.json()).toMatchObject({ number: 2 });
+
   await page.reload();
   const invoices = run.getByRole("region", { name: "Invoices" });
   await expect(
@@ -129,6 +130,30 @@ test("saves one invoice from duplicate signed deliveries and resumes the origina
     invoices.getByText("Northwind Office", { exact: true }),
   ).toBeVisible();
   const viewer = await signedInWorkspace();
+  const viewerHeaders = {
+    ...headers,
+    Cookie: `better-auth.session_token=${viewer.cookie}`,
+  };
+  const runPath = `${workspace}/runs/${runId}`;
+  const visible = await server.fetch(runPath, { headers });
+  expect(visible.status).toBe(200);
+  const snapshot = (await visible.json()) as { approvals: [{ id: string }] };
+  const decisionPath = `${runPath}/approvals/${snapshot.approvals[0].id}/decision`;
+  const approval = {
+    method: "POST",
+    headers: viewerHeaders,
+    body: JSON.stringify({ decision: "approved", operationId: randomUUID() }),
+  };
+  const retry = {
+    method: "POST",
+    headers: viewerHeaders,
+    body: JSON.stringify({ operationId: randomUUID() }),
+  };
+  expect((await server.fetch(runPath, { headers: viewerHeaders })).status).toBe(
+    404,
+  );
+  expect((await server.fetch(decisionPath, approval)).status).toBe(404);
+  expect((await server.fetch(`${runPath}/retry`, retry)).status).toBe(404);
   const { DB } = await server.getWorker().getEnv();
   const now = Date.now();
   await DB.prepare(
@@ -136,21 +161,11 @@ test("saves one invoice from duplicate signed deliveries and resumes the origina
   )
     .bind(actor.workspaceId, viewer.userId, now, now)
     .run();
-  const viewerHeaders = {
-    ...headers,
-    Cookie: `better-auth.session_token=${viewer.cookie}`,
-  };
-  const runPath = `${workspace}/runs/${runId}`;
-  const visible = await server.fetch(runPath, { headers: viewerHeaders });
-  expect(visible.status).toBe(200);
-  const snapshot = (await visible.json()) as { approvals: [{ id: string }] };
-  const decisionPath = `${runPath}/approvals/${snapshot.approvals[0].id}/decision`;
-  const denied = await server.fetch(decisionPath, {
-    method: "POST",
-    headers: viewerHeaders,
-    body: JSON.stringify({ decision: "approved", operationId: randomUUID() }),
-  });
-  expect(denied.status).toBe(404);
+  expect((await server.fetch(runPath, { headers: viewerHeaders })).status).toBe(
+    200,
+  );
+  expect((await server.fetch(decisionPath, approval)).status).toBe(404);
+  expect((await server.fetch(`${runPath}/retry`, retry)).status).toBe(404);
   const submitted = page.waitForRequest(
     (request) =>
       request.method() === "POST" && request.url().endsWith("/decision"),
@@ -176,24 +191,20 @@ test("saves one invoice from duplicate signed deliveries and resumes the origina
     body: decision,
   });
   expect(replay.status).toBe(200);
+  const finished = await server.fetch(runPath, { headers });
+  expect(await finished.json()).toMatchObject({
+    status: "succeeded",
+    workflowVersionId: accepted.workflowVersionId,
+    approvals: [{ id: snapshot.approvals[0].id, status: "approved" }],
+  });
+  const timeline = await server.fetch(`${runPath}/events`, { headers });
+  const { events } = (await timeline.json()) as { events: { kind: string }[] };
+  expect(
+    events.filter(({ kind }) => kind === "approval_approved"),
+  ).toHaveLength(1);
 });
 
 test.afterAll(() => server.close());
-
-async function signedInWorkspace() {
-  const { DB } = await server.getWorker().getEnv();
-  const actor = await workspaceFixture(DB);
-  const token = randomUUID();
-  const now = Date.now();
-  await DB.prepare(
-    "INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-  )
-    .bind(randomUUID(), token, actor.userId, now + 60 * 60 * 1_000, now, now)
-    .run();
-  // Match Better Auth's signed session cookie using the isolated runtime's test secret.
-  const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return { ...actor, cookie: encodeURIComponent(`${token}.${signature}`) };
-}
 
 test("publishes and runs the two-step sample in the signed-in browser", async ({
   page,

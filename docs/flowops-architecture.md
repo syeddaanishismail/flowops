@@ -149,3 +149,5 @@ Keep the demo within those limits with a bounded graph size, small input payload
 5. A transient error retries and an exhausted retry appears in the run timeline. A manual retry preserves completed steps.
 6. Approval resumes an open run once. A viewer or a user from another workspace cannot approve, retry, or change it. A user from another workspace cannot read it.
 7. A local k6 run records throughput, error rate, and p95 time from acceptance to execution start at a stated concurrency. Publish the observed results with the demo.
+
+Phase 3F records local acceptance evidence, the measured webhook workload, and the remaining hosted release checks. [Phase 3 release acceptance](phase-3-demo.md)
