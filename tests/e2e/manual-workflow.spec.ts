@@ -22,6 +22,7 @@ test.beforeAll(async () => {
         secrets: {
           BETTER_AUTH_SECRET: secret,
           GITHUB_CLIENT_SECRET: "local-fixture",
+          FLOWOPS_WEBHOOK_ENCRYPTION_KEY: "ab".repeat(32),
         },
       },
       { configPath: executionConfig },
@@ -107,6 +108,10 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   expect(specification.status).toBe(200);
   expect(await specification.json()).toMatchObject({
     paths: {
+      "/hooks/{endpointId}": { post: expect.any(Object) },
+      "/api/workspaces/{workspaceId}/workflows/{workflowId}/triggers": {
+        get: expect.any(Object),
+      },
       "/api/workspaces/{workspaceId}/workflows": { post: expect.any(Object) },
       "/api/workspaces/{workspaceId}/workflows/{workflowId}/draft": {
         get: expect.any(Object),
@@ -274,6 +279,19 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   expect(
     (await server.fetch(publishedPath, { headers: memberHeaders })).status,
   ).toBe(200);
+  const triggerPath = `${workflowsPath}/${draft.id}/triggers`;
+  expect(
+    (await server.fetch(triggerPath, { headers: memberHeaders })).status,
+  ).toBe(404);
+  expect(
+    (
+      await server.fetch(`${triggerPath}/webhook`, {
+        method: "PUT",
+        headers: { ...writeHeaders, ...memberHeaders },
+        body: JSON.stringify({ expectedRevision: 0 }),
+      })
+    ).status,
+  ).toBe(404);
   const retryPath = `${runPath}/retry`;
   expect(
     (
@@ -472,4 +490,194 @@ test("retries an exhausted step from run details and keeps the original run", as
     body: JSON.stringify({ operationId: randomUUID() }),
   });
   expect(second.status).toBe(409);
+});
+
+async function publishedSample(page: import("@playwright/test").Page) {
+  const actor = await signedInWorkspace();
+  await page
+    .context()
+    .addCookies([
+      { name: "better-auth.session_token", value: actor.cookie, url: origin },
+    ]);
+  await page.goto(origin);
+  await page.getByRole("button", { name: "Save sample draft" }).click();
+  await page.getByRole("button", { name: "Publish workflow" }).click();
+  await expect(
+    page.getByText("Published version 1", { exact: true }),
+  ).toBeVisible();
+  const workflowId = new URL(page.url()).searchParams.get("workflow");
+  if (!workflowId)
+    throw new Error("Expected a published workflow in the browser URL");
+  const workspace = `/api/workspaces/${actor.workspaceId}`;
+  const path = `${workspace}/workflows/${workflowId}/triggers`;
+  const headers = {
+    Cookie: `better-auth.session_token=${actor.cookie}`,
+    Origin: origin,
+    "Content-Type": "application/json",
+  };
+  return { actor, workspace, path, headers };
+}
+
+test("accepts one run for duplicate signed webhook deliveries", async ({
+  page,
+}) => {
+  const { path, headers } = await publishedSample(page);
+  const response = await server.fetch(`${path}/webhook`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ expectedRevision: 0 }),
+  });
+  expect(response.status).toBe(200);
+  const { id, secret: signingSecret } = (await response.json()) as {
+    id: string;
+    secret: string;
+  };
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const delivery = "local-delivery";
+  const body = '{"total":17}';
+  function sign(payload: string, key = signingSecret, time = timestamp) {
+    const signature = createHmac("sha256", key)
+      .update(`${time}.${delivery}.${payload}`)
+      .digest("hex");
+    return {
+      method: "POST",
+      body: payload,
+      headers: {
+        "Content-Type": "application/json",
+        "X-FlowOps-Timestamp": time,
+        "X-FlowOps-Delivery": delivery,
+        "X-FlowOps-Signature": `v1=${signature}`,
+      },
+    };
+  }
+  const signed = sign(body);
+  const late = await server.fetch(
+    `/hooks/${id}`,
+    sign(body, signingSecret, String(Number(timestamp) - 301)),
+  );
+  expect(late.status).toBe(401);
+  const invalid = await server.fetch(`/hooks/${id}`, {
+    ...signed,
+    body: '{"total":18}',
+  });
+  expect(invalid.status).toBe(401);
+  const [first, replay] = await Promise.all([
+    server.fetch(`/hooks/${id}`, signed),
+    server.fetch(`/hooks/${id}`, signed),
+  ]);
+  expect(first.status).toBe(202);
+  expect(replay.status).toBe(202);
+  const run = await first.json();
+  expect(await replay.json()).toEqual(run);
+  expect(
+    (await server.fetch(`/hooks/${id}`, sign('{"total":18}'))).status,
+  ).toBe(409);
+
+  await page.getByText("Triggers", { exact: true }).click();
+  const webhook = page.getByRole("region", { name: "Webhook" });
+  await expect(
+    webhook.getByRole("textbox", { name: "Webhook URL" }),
+  ).toHaveValue(`${origin}/hooks/${id}`);
+  const secretField = webhook.getByRole("textbox", { name: "Signing secret" });
+  await expect(secretField).toHaveCount(0);
+  await webhook.getByRole("button", { name: "Rotate signing secret" }).click();
+  await expect(secretField).toBeVisible();
+  const rotated = await secretField.inputValue();
+  expect(rotated).not.toBe(signingSecret);
+  expect((await server.fetch(`/hooks/${id}`, signed)).status).toBe(401);
+  const rotatedReplay = await server.fetch(
+    `/hooks/${id}`,
+    sign('{"total": 17}', rotated),
+  );
+  expect(rotatedReplay.status).toBe(202);
+  expect(await rotatedReplay.json()).toEqual(run);
+  await webhook.getByRole("button", { name: "Revoke webhook" }).click();
+  await expect(
+    webhook.getByRole("button", { name: "Enable webhook" }),
+  ).toBeVisible();
+  expect((await server.fetch(`/hooks/${id}`, sign(body, rotated))).status).toBe(
+    401,
+  );
+
+  await page.getByRole("button", { name: "Refresh runs" }).click();
+  const history = page.getByRole("region", { name: "Run history" });
+  const entry = history.getByRole("link", { name: "Two-step sample" });
+  await expect(entry).toHaveCount(1);
+  await entry.click();
+  await expect(
+    page.getByRole("region", { name: "Run details" }).getByRole("status"),
+  ).toHaveText("Run succeeded", { timeout: 20_000 });
+});
+
+test("coalesces missed scheduled ticks and commits schedule advancement with the run", async ({
+  page,
+}) => {
+  const { workspace, path, headers } = await publishedSample(page);
+  await page.getByText("Triggers", { exact: true }).click();
+  const form = page.getByRole("form", { name: "UTC schedule" });
+  await form
+    .getByRole("textbox", { name: "Cron expression" })
+    .fill("* * * * *");
+  await form
+    .getByRole("textbox", { name: "Scheduled input (JSON)" })
+    .fill('{"total":123}');
+  await form.getByRole("checkbox", { name: "Enable schedule" }).check();
+  await form.getByRole("button", { name: "Save schedule" }).click();
+  await expect(form.getByText(/^Next run /)).toBeVisible();
+
+  async function settings() {
+    const response = await server.fetch(path, { headers });
+    expect(response.status).toBe(200);
+    return (await response.json()) as {
+      schedule: {
+        id: string;
+        revision: number;
+        nextDueAt: number | null;
+        enabled: boolean;
+      };
+    };
+  }
+  const initial = (await settings()).schedule;
+  if (initial.nextDueAt === null)
+    throw new Error("Expected an enabled schedule");
+  const delayed = initial.nextDueAt + 3 * 60_000;
+  const worker = server.getWorker("flowops-execution");
+  const tick = () =>
+    worker.scheduled({ cron: "* * * * *", scheduledTime: new Date(delayed) });
+  const { DB } = await server.getWorker().getEnv();
+  await DB.prepare(`
+    CREATE TRIGGER reject_schedule_advance BEFORE UPDATE OF next_due_at_ms ON schedules
+    WHEN NEW.revision = OLD.revision BEGIN SELECT RAISE(ABORT, 'test schedule advance failure'); END
+  `).run();
+  try {
+    await tick();
+    const history = await server.fetch(`${workspace}/runs`, { headers });
+    expect(await history.json()).toMatchObject({ runs: [] });
+    expect((await settings()).schedule.nextDueAt).toBe(initial.nextDueAt);
+  } finally {
+    await DB.prepare("DROP TRIGGER reject_schedule_advance").run();
+  }
+  const outcomes = await Promise.all([tick(), tick()]);
+  expect(outcomes.map((outcome) => outcome.outcome)).toEqual(["ok", "ok"]);
+  expect((await settings()).schedule).toMatchObject({
+    revision: initial.revision,
+    nextDueAt: delayed + 60_000,
+  });
+  await page.getByRole("button", { name: "Refresh runs" }).click();
+  const history = page.getByRole("region", { name: "Run history" });
+  const entry = history.getByRole("link", { name: "Two-step sample" });
+  await expect(entry).toHaveCount(1);
+  await expect(history.getByText(/v1 · schedule/)).toBeVisible();
+  await entry.click();
+  await expect(
+    page.getByRole("region", { name: "Run details" }).getByRole("status"),
+  ).toHaveText("Run succeeded", { timeout: 20_000 });
+
+  await form.getByRole("checkbox", { name: "Enable schedule" }).uncheck();
+  await form.getByRole("button", { name: "Save schedule" }).click();
+  await expect(form.getByText(/^Next run /)).toHaveCount(0);
+  expect((await settings()).schedule).toMatchObject({
+    enabled: false,
+    nextDueAt: null,
+  });
 });

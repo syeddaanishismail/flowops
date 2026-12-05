@@ -12,6 +12,8 @@ Phase 3B adds authenticated draft save, publication, and manual runs to the brow
 
 Phase 3C adds the React Flow editor, paginated workspace run history, and manual retry of eligible failed steps. Drafts store optional canvas positions in graph JSON. History uses the existing workspace and admission-time index. Retry reopens the original run through the audited recovery command. [Workflow editor and run history](development.md#workflow-editor-and-run-history)
 
+Phase 3D adds one signed webhook and one UTC schedule per published workflow. The App Worker authenticates raw webhook requests and shares run admission with the Execution Worker's schedule sweep. The D1 adapter commits schedule advancement with the run and its outbox entry. [Signed webhooks and UTC schedules](development.md#signed-webhooks-and-utc-schedules)
+
 ## Final technology stack
 
 | Layer | Technology and role |

@@ -55,7 +55,7 @@ Choose **Create workflow** to start an empty draft. Add `constant` and `passthro
 
 **Run history** lists the workspace’s newest runs first. Open a run to inspect its pinned version, persisted outputs, and event timeline. Owners and editors can retry one eligible failure within the original run deadline, subject to active-run capacity. A retry resumes the original run and preserves its version and completed steps. Viewers can open published definitions and run history.
 
-The workspace API requires a session. Writes also require the configured app origin and an owner or editor membership.
+The workspace API requires a session. Workflow and run writes require the configured app origin and an owner or editor membership. Trigger settings require an owner membership.
 
 | Method | Path under `/api/workspaces/{workspaceId}` | Purpose |
 | --- | --- | --- |
@@ -74,6 +74,54 @@ The workspace API requires a session. Writes also require the configured app ori
 After accepting a manual run or retry, the App Worker attempts outbox dispatch in the background. The Execution Worker consumes the message and dispatches subsequent steps. Its scheduled sweep recovers eligible outbox rows after publication failures. The browser polls active runs and reads new events after its last cursor. [Workers `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)
 
 Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts` to verify editing, publication, run history, and manual retry through Chromium, the built Workers, D1, and queues. Tests seed signed sessions and an exhausted-step fixture in an isolated local harness. [Wrangler integration test harness](https://developers.cloudflare.com/workers/wrangler/api/#createtestharness)
+
+### Signed webhooks and UTC schedules
+
+Apply migration `0004_workflow_triggers.sql` using `pnpm db:migrate:local`. Open a published workflow as a workspace owner and expand **Triggers**. Each workflow has one webhook endpoint and one schedule.
+
+To enable webhooks, generate a 32-byte key with `openssl rand -hex 32` and add it as `FLOWOPS_WEBHOOK_ENCRYPTION_KEY` in the App Worker's ignored `apps/app/.dev.vars` file. Set the same binding as an App Worker secret for a hosted environment. Restart local development after changing it. Keep the encryption key with the database during a migration. Changing that key requires reissuing the existing endpoint secrets. [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+Choose **Enable webhook** and copy the URL and one-time signing secret. Rotation preserves the endpoint URL and invalidates the previous secret. Revocation clears the encrypted secret. Send an uncompressed, UTF-8 JSON body to `POST /hooks/{endpointId}`.
+
+| Header | Value |
+| --- | --- |
+| `X-FlowOps-Timestamp` | Unix time in seconds within five minutes of the Worker clock. |
+| `X-FlowOps-Delivery` | Unique delivery ID for this endpoint, up to 128 ASCII characters using letters, digits, periods, underscores, or hyphens. Start with a letter or digit. |
+| `X-FlowOps-Signature` | `v1=` followed by the hex HMAC-SHA-256. Sign the UTF-8 prefix `<timestamp>.<delivery-id>.` followed by the exact body bytes. Use the displayed signing secret as UTF-8 text. |
+
+Set `FLOWOPS_WEBHOOK_URL` and `FLOWOPS_SIGNING_SECRET` in your local environment, then send a sample delivery with Node.js.
+
+```sh
+node --input-type=module <<'JS'
+import { createHmac, randomUUID } from "node:crypto";
+const { FLOWOPS_WEBHOOK_URL, FLOWOPS_SIGNING_SECRET, FLOWOPS_DELIVERY_ID } = process.env;
+const delivery = FLOWOPS_DELIVERY_ID ?? randomUUID();
+const timestamp = String(Math.floor(Date.now() / 1000));
+const body = JSON.stringify({ total: 17 });
+const signature = createHmac("sha256", FLOWOPS_SIGNING_SECRET)
+  .update(`${timestamp}.${delivery}.${body}`)
+  .digest("hex");
+const response = await fetch(FLOWOPS_WEBHOOK_URL, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-FlowOps-Timestamp": timestamp,
+    "X-FlowOps-Delivery": delivery,
+    "X-FlowOps-Signature": `v1=${signature}`,
+  },
+  body,
+});
+console.log(response.status, delivery, await response.json());
+JS
+```
+
+A `202` response contains the accepted run ID. On retry, reuse the delivery ID and input, and generate a fresh timestamp and signature. Reusing a delivery ID with changed input returns `409`. Invalid, expired, or revoked credentials return `401`. Quota rejection returns `429` with a `Retry-After` hint. The raw body limit is 128 KiB and the canonical run input limit is 32 KiB. [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+
+For scheduling, enter five numeric UTC cron fields with wildcards, lists, ranges, or steps. For example, `0 9 * * 1-5` runs at 09:00 UTC on weekdays. Enter JSON input, enable the schedule, and save it. The existing one-minute Worker trigger scans due schedules and coalesces missed ticks into one run. If admission succeeds, D1 advances to the next future occurrence in the same transaction. Quota denial leaves the schedule due. Disable it by unchecking **Enable schedule** and saving. Use **Refresh runs** to see the trigger type in history. [Cloudflare scheduled handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) · [Cron expression parser](https://github.com/harrisiirak/cron-parser)
+
+The owner API groups settings under `/api/workspaces/{workspaceId}/workflows/{workflowId}/triggers`. Use `GET` for settings, `PUT /webhook` to issue or rotate a secret, `POST /webhook/revoke` to revoke it, and `PUT /schedule` to configure the schedule. Writes require `expectedRevision`, with zero for initial creation. A stale revision returns `409`.
+
+Run `pnpm build` and then `pnpm test:e2e manual-workflow.spec.ts -g 'duplicate signed webhook|coalesces missed'` to exercise the triggers locally. The tests use a synthetic key, simulated Cron invocations, and the real local queue consumer.
 
 ### Workflow publishing contract
 

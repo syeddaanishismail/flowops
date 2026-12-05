@@ -17,6 +17,7 @@ import {
 } from "react";
 import { ApiError, readJson, sendJson } from "./api";
 import { RunHistory, RunTimeline } from "./run-history";
+import { WorkflowTriggers } from "./workflow-triggers";
 
 const GraphEditor = lazy(() => import("./graph-editor"));
 
@@ -194,6 +195,7 @@ export function WorkflowWorkspace({ workspace }: { workspace: Workspace }) {
               key={workflowPath}
               path={workflowPath}
               canEdit={canEdit}
+              canManageTriggers={workspace.role === "owner"}
               name={selected?.name}
               onRun={(id) => {
                 select(selection.workflowId, id);
@@ -242,12 +244,14 @@ function SelectedWorkflow({
   path,
   name,
   canEdit,
+  canManageTriggers,
   onRun,
   onPublish,
 }: {
   path: string;
   name?: string;
   canEdit: boolean;
+  canManageTriggers: boolean;
   onRun: (id: string) => void;
   onPublish: () => void;
 }) {
@@ -284,6 +288,7 @@ function SelectedWorkflow({
       <EditableWorkflow
         initial={draft.data}
         path={path}
+        canManageTriggers={canManageTriggers}
         onRun={onRun}
         onPublish={onPublish}
       />
@@ -311,11 +316,13 @@ function SelectedWorkflow({
 function EditableWorkflow({
   initial,
   path,
+  canManageTriggers,
   onRun,
   onPublish,
 }: {
   initial: WorkflowDraft;
   path: string;
+  canManageTriggers: boolean;
   onRun: (id: string) => void;
   onPublish: () => void;
 }) {
@@ -459,6 +466,9 @@ function EditableWorkflow({
         onValidityChange={setValidConfig}
         disabled={write.isPending}
       />
+      {canManageTriggers && draft.publishedVersionId && (
+        <WorkflowTriggers path={path} />
+      )}
     </section>
   );
 }

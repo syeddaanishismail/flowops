@@ -98,7 +98,7 @@ export function RunHistory({
                   {run.workflowName}
                 </a>
                 <p className="text-slate-600">
-                  v{run.versionNumber} ·{" "}
+                  v{run.versionNumber} · {run.triggerKind} ·{" "}
                   <time dateTime={new Date(run.acceptedAt).toISOString()}>
                     {new Date(run.acceptedAt).toLocaleString()}
                   </time>
