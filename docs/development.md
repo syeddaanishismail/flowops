@@ -194,13 +194,15 @@ pnpm --filter @flowops/app exec wrangler d1 execute DB --local --command "SELECT
 pnpm --filter @flowops/app exec wrangler d1 execute DB --local --command "UPDATE storage_control SET intake_paused = 1 WHERE id = 1"
 ```
 
-For the hosted demo, verify the target database in the App Worker's Wrangler configuration and use `--remote` for those two commands. Inspect the hosted size using `pnpm --filter @flowops/app exec wrangler d1 info flowops` or the Cloudflare dashboard. Review usage before opening the demo and daily while it is public. Once the reported size is below the threshold and usage has been reviewed, reopen intake with `UPDATE storage_control SET intake_paused = 0 WHERE id = 1` against that same database. [D1 commands](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 storage metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
+For the hosted demo, build with the `hosted` environment and use `--remote --config dist/flowops_app/wrangler.json` for those two commands. Inspect the hosted size using `pnpm --filter @flowops/app exec wrangler d1 info flowops` or the Cloudflare dashboard. Review usage before opening the demo and daily while it is public. Once the reported size is below the threshold and usage has been reviewed, reopen intake with `UPDATE storage_control SET intake_paused = 0 WHERE id = 1` against that same database. [D1 commands](https://developers.cloudflare.com/d1/wrangler-commands/) · [D1 storage metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/)
 
 Run `pnpm --filter @flowops/app exec vitest run worker/storage-admission.test.ts worker/storage-maintenance.test.ts` to check the pause, retention, and rollback with local D1. The browser suite also invokes the built Execution Worker's scheduled handlers.
 
 ## Cloudflare setup
 
-Use a Cloudflare account on **Workers Free**. The repository starts with local resource identifiers. Before a hosted deployment, authenticate Wrangler and create one D1 database and the two queues in the same account.
+Use the **Workers Free** plan. The default Wrangler environment uses local resources and deterministic invoice extraction. The `hosted` environment targets the deployed D1 database and queues, and enables Workers AI. Both Workers use the same D1 ID. The App Worker has a `workers.dev` route and the Execution Worker has private queue and cron handlers. [Cloudflare Vite environments](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/)
+
+The hosted FlowOps account already has the `flowops` D1 database and both queues. For a fresh Cloudflare account, authenticate Wrangler and provision the following resources, then update the `hosted` database ID in both Wrangler configurations and set the App Worker's hosted origin.
 
 ```sh
 pnpm exec wrangler login
@@ -209,20 +211,24 @@ pnpm exec wrangler queues create flowops-steps
 pnpm exec wrangler queues create flowops-steps-dead-letter
 ```
 
-Set `database_id` to the created database's ID in both Wrangler configurations. Keep the App Worker's `workers.dev` route enabled and the Execution Worker's public and preview URLs disabled. From the repository root, build and validate the deployment bundles.
+From the repository root, run the local checks first. Build again with the hosted environment selected, since a regular local build writes local deployments to the same output directory.
 
 ```sh
 pnpm check
+CLOUDFLARE_ENV=hosted pnpm build
 pnpm deploy:dry-run
 ```
 
-When the project has migrations, apply them with `pnpm --filter @flowops/app exec wrangler d1 migrations apply DB --remote` before deploying code that depends on the schema. Deploy the Execution Worker and then the App Worker from the same build.
+Apply pending migrations using the generated App Worker configuration, then deploy the Execution Worker and App Worker from that build.
 
 ```sh
+pnpm --filter @flowops/app exec wrangler d1 migrations apply DB --remote --config dist/flowops_app/wrangler.json
 pnpm --filter @flowops/app exec wrangler deploy --config dist/flowops_execution/wrangler.json
-pnpm --filter @flowops/app exec wrangler deploy
+pnpm --filter @flowops/app exec wrangler deploy --config dist/flowops_app/wrangler.json
 ```
 
-The Vite build emits a Wrangler configuration for each Worker. Deploying the App Worker through Wrangler picks up the Vite-generated configuration and uploads the compiled static assets. After deploying, open the public URL and check the App Worker's `/api/health` endpoint and the Execution Worker's next scheduled log. [Cloudflare Vite build and deployment](https://developers.cloudflare.com/workers/vite-plugin/reference/api/) · [D1 command reference](https://developers.cloudflare.com/workers/wrangler/commands/d1/)
+For the first App Worker deployment, use `--secrets-file` with a protected JSON file containing `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, and `FLOWOPS_WEBHOOK_ENCRYPTION_KEY`. Generate hosted session and webhook encryption secrets independently. The generated local `.dev.vars` copy is for preview use. Keep credential files out of source control and static assets. Register the App Worker's hosted `/api/auth/callback/github` URL with GitHub. [Deploy commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/) · [GitHub OAuth app setup](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+
+Check the App Worker's `/api/health` endpoint and observe a scheduled readiness log on the Execution Worker. Sign in with GitHub, then run the signed two-step sample and one synthetic invoice through approval. Reuse the invoice delivery ID to verify that a duplicate returns the same run. Keep load tests local. [Hosted App Worker health](https://flowops-app.syeddaanishismail.workers.dev/api/health) · [Phase 3 acceptance checks](phase-3-demo.md)
 
 GitHub Actions validates changes using local resources and deployment dry runs. The Cloudflare setup above is a separate, authenticated release step.

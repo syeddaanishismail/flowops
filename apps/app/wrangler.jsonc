@@ -13,12 +13,30 @@
     {
       "binding": "DB",
       "database_name": "flowops",
-      // Replace this local placeholder with the same Cloudflare D1 ID in both Workers before deploying.
       "database_id": "00000000-0000-0000-0000-000000000001",
       "migrations_dir": "../../database/migrations"
     }
   ],
   "queues": {
     "producers": [{ "binding": "STEP_QUEUE", "queue": "flowops-steps" }]
+  },
+  "env": {
+    "hosted": {
+      "name": "flowops-app",
+      "vars": {
+        "BETTER_AUTH_URL": "https://flowops-app.syeddaanishismail.workers.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "flowops",
+          "database_id": "fd882105-4c4f-4e0e-928a-c88126b0a450",
+          "migrations_dir": "../../database/migrations"
+        }
+      ],
+      "queues": {
+        "producers": [{ "binding": "STEP_QUEUE", "queue": "flowops-steps" }]
+      }
+    }
   }
 }
