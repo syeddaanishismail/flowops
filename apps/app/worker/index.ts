@@ -29,6 +29,13 @@ interface WebhookEnvironment {
   FLOWOPS_WEBHOOK_ENCRYPTION_KEY?: string;
 }
 
+type AppBindings = Omit<
+  AppEnv,
+  keyof AuthEnvironment | keyof WebhookEnvironment
+> &
+  AuthEnvironment &
+  WebhookEnvironment;
+
 export default {
   fetch(request: Request, env, context) {
     const settings = readAuthSettings(env);
@@ -87,4 +94,4 @@ export default {
       context,
     );
   },
-} satisfies ExportedHandler<AppEnv & AuthEnvironment & WebhookEnvironment>;
+} satisfies ExportedHandler<AppBindings>;
