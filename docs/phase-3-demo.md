@@ -52,9 +52,18 @@ Measured December 5, 2026 on macOS arm64 with Node.js 22.22.0 and k6 2.4.0.
 
 Live GitHub OAuth passed against the local app on December 5, 2026. The GitHub callback established a session, onboarding created a workspace with the owner role, and signing out and back in reopened the same workspace.
 
-The deployed OAuth callback, hosted Workers and queue bindings, and Workers AI extraction still need verification. Once the Workers Free deployment is configured, check App Worker readiness and Execution Worker scheduled logs, sign in through the deployed GitHub callback, and confirm that the workspace survives sign-out and sign-in. Send one signed two-step workflow delivery. Enable live extraction for a single synthetic invoice and confirm the expected invoice fields, approval, and final run state. [Cloudflare setup](development.md#cloudflare-setup) · [GitHub sign-in setup](development.md#github-sign-in-and-workspace-access) · [Workers AI setup](development.md#invoice-demo-and-approvals)
+Phase 4B passed the hosted smoke checks on December 6, 2026, on Cloudflare Workers Free. [Hosted FlowOps](https://flowops-app.syeddaanishismail.workers.dev) · [Cloudflare setup](development.md#cloudflare-setup)
 
-Phase 4A adds the retention sweep and 350 MB intake pause, verified against local D1. Hosted verification still includes checking reported storage size and the scheduled handlers. The current editor publishes linear graphs, and invoice workflows can pause for approval. Exclusive graph branches, API key and membership management, version listing, and analytics and audit reads remain design requirements. [Storage safeguards](development.md#storage-safeguards) · [Database design summary](flowops-architecture.md#data-model)
+| Check | Observed result |
+| --- | --- |
+| D1 and Worker readiness | All seven migrations applied. App health returned `ok`. The Execution Worker logged successful D1 readiness on its minute cron. Both queue consumers were registered. D1 reported 401,408 bytes during the smoke tests. |
+| Hosted GitHub OAuth | Sign-in created the **FlowOps Demo** workspace. A fresh sign-in reopened the same workspace with its Owner role. |
+| Signed two-step workflow | The webhook returned `202`. The browser showed two successful steps, each with `{"total":42}`, and a succeeded run. |
+| Duplicate invoice delivery and approval | Two signed requests returned `202` and the same run ID. Workers AI extracted Cedar Office Supplies, USD 1,250.00, and the invoice date from a synthetic document. D1 recorded one invoice and one approval. Approving resumed the same pinned run and its final step succeeded. |
+
+The model returned the invoice number with mixed capitalization (`Inv-PH4B-20261206` from `INV-PH4B-20261206`). The documented curl client delivered both signed payloads successfully. The Python HTTP client received an edge `403` for those requests.
+
+Phase 4A verified the retention sweep and 350 MB intake pause against local D1. The hosted hourly retention cron is registered, and its live execution remains unobserved. The current editor publishes linear graphs, and invoice workflows can pause for approval. Exclusive graph branches, API key and membership management, version listing, and analytics and audit reads remain design requirements. [Storage safeguards](development.md#storage-safeguards) · [Database design summary](flowops-architecture.md#data-model)
 
 ## Standards review
 
