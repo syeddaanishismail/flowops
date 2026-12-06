@@ -1,3 +1,4 @@
+import { draftGraph } from "@flowops/core/workflows";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   error,
@@ -19,9 +20,19 @@ const workflowsPath = "/{workspaceId}/workflows";
 const workflowPath = `${workflowsPath}/{workflowId}` as const;
 const params = z.object({ workspaceId: z.uuid(), workflowId: z.uuid() });
 const revision = z.int().positive();
-const graph = z.unknown().openapi({
-  description: "Workflow graph with schemaVersion, nodes, and edges",
+const graph = draftGraph.meta({
+  id: "WorkflowGraph",
+  description:
+    "Versioned workflow graph. Draft saves limit it to 32 KiB of UTF-8 JSON.",
 });
+// The workflow service validates graphs and returns the existing 422 error.
+const graphInput = z.unknown().meta({
+  type: "object",
+  allOf: [{ $ref: "#/components/schemas/WorkflowGraph" }],
+});
+const saveDraftRequest = z
+  .strictObject({ expectedRevision: revision, graph: graphInput })
+  .meta({ required: ["expectedRevision", "graph"] });
 const workflow = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -156,7 +167,7 @@ workflowRoutes.openapi(
     summary: "Save a workflow draft against its expected revision",
     request: {
       params,
-      body: jsonBody(z.strictObject({ expectedRevision: revision, graph })),
+      body: jsonBody(saveDraftRequest),
     },
     responses: {
       ...intakeWriteResponses,

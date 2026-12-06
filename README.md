@@ -2,6 +2,18 @@
 
 FlowOps is a workflow automation platform with a visual editor, manual runs, signed webhooks, and UTC schedules. The invoice demo extracts and validates invoice fields, saves the invoice, and pauses for approval when review is required.
 
+## Live demo
+
+[Open FlowOps](https://flowops-app.syeddaanishismail.workers.dev) · [Watch the captioned walkthrough](docs/media/flowops-walkthrough.mp4) · [Browse the OpenAPI contract](https://flowops-app.syeddaanishismail.workers.dev/api/openapi.json)
+
+1. Sign in with GitHub and create a workspace.
+2. Choose **Save invoice sample**, then **Publish workflow**.
+3. Choose **Run workflow** with the prefilled synthetic invoice. Open the run in **Run history** and choose **Approve invoice** to resume it.
+
+The recorded walkthrough uses the local sample extractor and shows the signed webhook path, including duplicate delivery and approval. The hosted demo uses live Workers AI. [Hosted verification](docs/phase-3-demo.md#hosted-checks)
+
+The local k6 benchmark completed **10 of 10 runs** with two concurrent virtual users, **0% errors**, **0.94 runs/s**, and **1.01 s p95** from acceptance to first step. It used two local workspaces and simulated D1 and Queues. [Benchmark conditions and reproduction](docs/phase-3-demo.md#local-benchmark)
+
 ## Quick start
 
 Use the Node.js version in `.nvmrc` and the pnpm version in `package.json`.

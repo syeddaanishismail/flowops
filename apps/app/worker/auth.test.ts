@@ -344,3 +344,76 @@ it("publishes the workspace routes in OpenAPI", async () => {
     },
   });
 });
+
+it("documents the graph fields for draft requests and published workflow responses", async () => {
+  const response = await fetchApp("/api/openapi.json");
+  const graph = { $ref: "#/components/schemas/WorkflowGraph" };
+  const graphProperty = { properties: { graph } };
+  const graphBody = {
+    content: { "application/json": { schema: graphProperty } },
+  };
+  const workflow = "/api/workspaces/{workspaceId}/workflows/{workflowId}";
+
+  expect(await response.json()).toMatchObject({
+    components: {
+      schemas: {
+        WorkflowGraph: {
+          type: "object",
+          required: ["schemaVersion", "nodes", "edges"],
+          properties: {
+            schemaVersion: { type: "integer", enum: [1] },
+            nodes: {
+              type: "array",
+              maxItems: 20,
+              items: {
+                required: ["id", "type", "configVersion", "config"],
+                properties: {
+                  id: { type: "string" },
+                  type: { type: "string" },
+                  configVersion: { type: "integer" },
+                  config: { type: "object", additionalProperties: {} },
+                  position: {
+                    properties: {
+                      x: { type: "number" },
+                      y: { type: "number" },
+                    },
+                  },
+                },
+              },
+            },
+            edges: {
+              type: "array",
+              maxItems: 20,
+              items: {
+                required: ["source", "target"],
+                properties: {
+                  source: { type: "string" },
+                  target: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    paths: {
+      [`${workflow}/draft`]: {
+        put: {
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  required: ["expectedRevision", "graph"],
+                  properties: { graph: { type: "object", allOf: [graph] } },
+                },
+              },
+            },
+          },
+          responses: { "200": graphBody, "422": expect.any(Object) },
+        },
+      },
+      [`${workflow}/published`]: { get: { responses: { "200": graphBody } } },
+      [`${workflow}/publish`]: { post: { responses: { "201": graphBody } } },
+    },
+  });
+});

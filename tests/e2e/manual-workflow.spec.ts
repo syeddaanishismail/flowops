@@ -308,6 +308,16 @@ test("enforces workspace roles, revision checks, and idempotency over HTTP", asy
   expect(draftResponse.headers.get("Cache-Control")).toBe("no-store");
   expect(await draftResponse.json()).toMatchObject(draft);
 
+  const invalidGraph = await server.fetch(draftPath, {
+    method: "PUT",
+    headers: writeHeaders,
+    body: JSON.stringify({
+      expectedRevision: draft.revision,
+      graph: { schemaVersion: 1, nodes: [], edges: [{ source: "start" }] },
+    }),
+  });
+  expect(invalidGraph.status).toBe(422);
+
   const save = {
     method: "PUT",
     headers: writeHeaders,

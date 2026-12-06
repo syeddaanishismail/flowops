@@ -15,11 +15,16 @@ const graphNode = z.strictObject({
   id: nodeId,
   type: z.string().min(1).max(64),
   configVersion: z.number().int().positive(),
-  config: z.record(z.string(), z.json()),
+  config: z.record(z.string(), z.json()).meta({
+    type: "object",
+    additionalProperties: {},
+    description:
+      "Node configuration with arbitrary JSON values. Publishing validates it against the node type and configuration version.",
+  }),
   position: z.strictObject({ x: z.number(), y: z.number() }).optional(),
 });
-const draftGraph = z.strictObject({
-  schemaVersion: z.literal(1),
+export const draftGraph = z.strictObject({
+  schemaVersion: z.literal(1).meta({ type: "integer", enum: [1] }),
   nodes: z.array(graphNode).max(20),
   edges: z.array(z.strictObject({ source: nodeId, target: nodeId })).max(20),
 });
